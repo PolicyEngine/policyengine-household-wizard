@@ -74,6 +74,13 @@ describe('US sample households', () => {
     }
   });
 
+  it('returns the catalog fingerprint for draws and lookups', () => {
+    const drawn = drawUsSampleHousehold({ random: () => 0 });
+    expect(drawn.provenance.catalogSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(getUsSampleHousehold(drawn.id)?.provenance.catalogSha256)
+      .toBe(drawn.provenance.catalogSha256);
+  });
+
   it('looks up a fresh draft without changing the catalog or inventing unknown slots', () => {
     const drawn = drawUsSampleHousehold({ stateCode: 'NJ', random: () => 15.5 / 32 });
     const reopened = getUsSampleHousehold(drawn.id)!;

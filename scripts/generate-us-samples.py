@@ -216,12 +216,24 @@ def build(path):
     }
 
 
+def catalog_sha256(states):
+    payload = json.dumps(states, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def write_catalog(result, output):
+    fingerprint = {"catalogSha256": catalog_sha256(result["states"])}
+    output.write_text(
+        json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n"
+    )
+    output.with_suffix(".fingerprint.json").write_text(
+        json.dumps(fingerprint, separators=(",", ":")) + "\n"
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--output", type=Path, default=OUT)
     args = parser.parse_args()
-    result = build(args.source)
-    args.output.write_text(
-        json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n"
-    )
+    write_catalog(build(args.source), args.output)
