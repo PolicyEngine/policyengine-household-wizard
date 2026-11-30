@@ -1,5 +1,6 @@
 import { resolveCountyCode } from './counties';
 import { getStateFromZip, isUSStateCode } from './states';
+import { toTippedOccupationCode } from './tippedOccupations';
 import { DEFAULT_HOUSEHOLD_YEAR, createBlankDraft } from './draft';
 import type {
   USHouseholdDraft,
@@ -74,6 +75,23 @@ interface LegacyPerson {
   public_pension_income_annual?: number;
   privatePensionIncome?: number;
   private_pension_income_annual?: number;
+  tipIncome?: number;
+  tip_income?: number;
+  nonQualifiedDividendIncome?: number;
+  non_qualified_dividend_income?: number;
+  shortTermCapitalGains?: number;
+  short_term_capital_gains?: number;
+  longTermCapitalGains?: number;
+  long_term_capital_gains?: number;
+  charitableCashDonations?: number;
+  charitable_cash_donations?: number;
+  mortgageInterest?: number;
+  home_mortgage_interest?: number;
+  mortgage_interest?: number;
+  realEstateTaxes?: number;
+  real_estate_taxes?: number;
+  tippedOccupationCode?: number | string;
+  treasury_tipped_occupation_code?: number | string;
 }
 
 interface LegacyDraftShape {
@@ -92,6 +110,7 @@ interface LegacyDraftShape {
   partnerAge?: number | string | null;
   spouseAge?: number | string | null;
   year?: number;
+  childcareExpenses?: number | string | null;
 }
 
 function coerceAge(value: unknown): number | null {
@@ -132,6 +151,16 @@ function normalizePerson(
 ): USPersonDraft {
   const id =
     kind === 'adult' ? `adult-${ordinal}` : `dependent-${ordinal}`;
+  const tips = coerceNumber(legacy.tipIncome) ?? coerceNumber(legacy.tip_income);
+  // Legacy `employment_income` and `earned_income` follow PolicyEngine US,
+  // where wages include tips; the draft's `employmentIncome` excludes them,
+  // because the V1 adapter adds `tipIncome` back. So tips come out of a
+  // legacy wage total, and the payload's `employment_income` equals the
+  // legacy figure. A camelCase `employmentIncome` is already the draft's.
+  // Tips above the legacy total leave negative wages, which `validate()`
+  // flags (`person.employmentIncome.negative`) so the app can ask.
+  const legacyWages =
+    coerceNumber(legacy.employment_income) ?? coerceNumber(legacy.earned_income);
   return {
     id,
     kind,
@@ -145,8 +174,7 @@ function normalizePerson(
     needsCare: coerceBoolean(legacy.needsCare ?? legacy.is_incapable_of_self_care),
     employmentIncome:
       coerceNumber(legacy.employmentIncome) ??
-      coerceNumber(legacy.employment_income) ??
-      coerceNumber(legacy.earned_income),
+      (legacyWages === undefined ? undefined : legacyWages - (tips ?? 0)),
     selfEmploymentIncome: coerceNumber(legacy.self_employment_income_annual),
     // Legacy snake_case drafts (cliff-watch) default `ssi_amount` to 0 and
     // send SSI only when it is positive, so their 0 means "not entered".
@@ -166,6 +194,28 @@ function normalizePerson(
     privatePensionIncome: coerceNumber(
       legacy.privatePensionIncome ?? legacy.private_pension_income_annual,
     ),
+    tipIncome: tips,
+    nonQualifiedDividendIncome: coerceNumber(
+      legacy.nonQualifiedDividendIncome ?? legacy.non_qualified_dividend_income,
+    ),
+    shortTermCapitalGains: coerceNumber(
+      legacy.shortTermCapitalGains ?? legacy.short_term_capital_gains,
+    ),
+    longTermCapitalGains: coerceNumber(
+      legacy.longTermCapitalGains ?? legacy.long_term_capital_gains,
+    ),
+    charitableCashDonations: coerceNumber(
+      legacy.charitableCashDonations ?? legacy.charitable_cash_donations,
+    ),
+    // A legacy `mortgage_interest` is the interest the user paid, written to
+    // PolicyEngine US's computed total by mistake; it belongs in the input.
+    mortgageInterest: coerceNumber(
+      legacy.mortgageInterest ?? legacy.home_mortgage_interest ?? legacy.mortgage_interest,
+    ),
+    realEstateTaxes: coerceNumber(legacy.realEstateTaxes ?? legacy.real_estate_taxes),
+    tippedOccupationCode: toTippedOccupationCode(
+      legacy.tippedOccupationCode ?? legacy.treasury_tipped_occupation_code,
+    ),
   };
 }
 
@@ -184,6 +234,8 @@ export function normalizeLegacyDraft(
   }
   const legacy = raw as LegacyDraftShape;
   const draft = createBlankDraft(options.year ?? legacy.year ?? DEFAULT_HOUSEHOLD_YEAR);
+  const childcare = coerceNumber(legacy.childcareExpenses);
+  if (childcare !== undefined) draft.childcareExpenses = childcare;
 
   // Location.
   if (typeof legacy.state === 'string' && isUSStateCode(legacy.state)) {

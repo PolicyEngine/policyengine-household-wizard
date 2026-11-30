@@ -1,7 +1,7 @@
 {
   "name": "policyengine-household-wizard",
-  "version": "0.1.0",
-  "description": "Shared wizard primitives and US household draft contract for PolicyEngine apps.",
+  "version": "0.5.0",
+  "description": "Shared wizard primitives and US and UK household draft contracts for PolicyEngine apps.",
   "type": "module",
   "main": "dist/index.cjs",
   "module": "dist/index.js",
@@ -27,6 +27,21 @@
       "import": "./dist/us-household-adapters.js",
       "require": "./dist/us-household-adapters.cjs"
     },
+    "./us-household/samples": {
+      "types": "./dist/us-household/samples/index.d.ts",
+      "import": "./dist/us-household-samples.js",
+      "require": "./dist/us-household-samples.cjs"
+    },
+    "./uk-household": {
+      "types": "./dist/uk-household/index.d.ts",
+      "import": "./dist/uk-household.js",
+      "require": "./dist/uk-household.cjs"
+    },
+    "./uk-household/adapters": {
+      "types": "./dist/uk-household/adapters/index.d.ts",
+      "import": "./dist/uk-household-adapters.js",
+      "require": "./dist/uk-household-adapters.cjs"
+    },
     "./styles.css": "./src/styles.css"
   },
   "files": [
@@ -35,6 +50,7 @@
   ],
   "scripts": {
     "build": "vite build && tsc -p tsconfig.build.json --emitDeclarationOnly && tsx scripts/emit-subpath-types.ts",
+    "check:consumer-types": "tsx scripts/check-consumer-types.ts",
     "test": "vitest run",
     "test:live": "POLICYENGINE_LIVE_API=1 vitest run tests/us-household/v1Payload.live.test.ts",
     "test:watch": "vitest",

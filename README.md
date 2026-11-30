@@ -1,9 +1,10 @@
 # policyengine-household-wizard
 
-Shared wizard primitives and a US household draft contract for PolicyEngine
-apps (cliff-watch, Coverage Compass, app-v2, and standalone calculators).
+Shared wizard primitives and US and UK household draft contracts for
+PolicyEngine apps (cliff-watch, Coverage Compass, app-v2, the UK Autumn Budget
+2026 dashboard, and standalone calculators).
 
-The package ships two surfaces:
+The package ships three surfaces:
 
 - **Wizard primitives** — copy-neutral React primitives for step state, progress,
   navigation, option cards, and review screens. No household-specific code.
@@ -11,6 +12,11 @@ The package ships two surfaces:
   marital status (issue #1044), validation rules, URL serialization,
   state-filtered counties, and adapters to the PolicyEngine API V1 household
   payload.
+- **UK household model** (`policyengine-household-wizard/uk-household`) — the
+  household the UK Autumn Budget 2026 dashboard asks about: a draft type,
+  typical answers with their ONS sources, validation against the household
+  impact API's bounds, State Pension age by year, URL serialization, and an
+  adapter to that API's request. See [`docs/uk-household.md`](docs/uk-household.md).
 
 ## Install
 
@@ -64,8 +70,54 @@ function MyWizard() {
 }
 ```
 
-See [`docs/api.md`](docs/api.md) for wizard navigation and focus APIs and [`docs/migration.md`](docs/migration.md)
+See [`docs/api.md`](docs/api.md) for wizard navigation and focus APIs, [`docs/uk-household.md`](docs/uk-household.md)
+for the UK household model, and [`docs/migration.md`](docs/migration.md)
 for migrating from each app's local wizard.
+
+## Start with a US sample household
+
+Load the sample catalog when someone asks for an example. Users can edit
+the example with the same controls they use to enter their own household.
+
+```ts
+const { drawUsSampleHousehold, getUsSampleHousehold } = await import('policyengine-household-wizard/us-household/samples');
+const example = drawUsSampleHousehold({ stateCode: 'VA' });
+const another = drawUsSampleHousehold({ stateCode: 'VA', excludeId: example.id });
+const reopened = getUsSampleHousehold(example.id);
+```
+
+The generator draws profiles from PolicyEngine's calibrated synthetic US
+population, `populace_us_2024`, in proportion to eligible household weights
+within each state. Omit `stateCode` to draw across states in proportion
+to their eligible household weights.
+An explicit redraw skips all copies of the previous profile in its state
+when another profile is available. Use a slot ID only with the catalog release that produced it.
+
+The draft carries source-year amounts and the sampled state. Each person's
+tax-dependent role, disability and full-time college student flags, wages,
+self-employment income, Social Security retirement benefits and taxable
+private pension stay with that person. The draft leaves ZIP, county and
+program participation unset. `example.provenance` identifies the dataset,
+build, source year, and source link. See [the catalog methods](docs/us-sample-households.md)
+for its inputs and coverage. Apps that model another policy year
+should show both years. For repeatable draws, pass `random: () => number`
+returning a value in `[0, 1)`.
+
+## US childcare expenses
+
+Set optional `draft.childcareExpenses` to annual household childcare costs
+before childcare subsidies, in dollars. Apps collect this amount once for
+the household. The V1 adapter sends it once as
+`spm_units.spm_unit.spm_unit_pre_subsidy_childcare_expenses`, keyed by the
+draft's year; PolicyEngine allocates the total among children and subtracts
+childcare subsidies. Do not also supply the computed person-level childcare
+expenses. Credit eligibility depends on the model's employment, age and
+other program rules.
+
+Leave the field unset when the app does not ask about childcare. An entered
+0 stays explicit. `validate()` rejects negative or nonfinite amounts;
+cloning, normalization and shared links preserve entered amounts. The shared
+link parameter is `childcare`, for example `childcare=3000`.
 
 ## Design decisions
 
@@ -90,7 +142,13 @@ for migrating from each app's local wizard.
   way: `publicPensionIncome` and `privatePensionIncome` set the components of
   `taxable_pension_income`, which state rules read. A pension of unknown
   source (`pensionIncome`) is sent as private, and fields that share a
-  variable are summed. Property tests check the
+  variable are summed. Expenses set inputs too: `mortgageInterest` sets
+  `home_mortgage_interest`, not `mortgage_interest`, a computed total the
+  federal interest deduction ignores (the tests keep it as a guarded total
+  that no field may set). Tips are taxed as wages in PolicyEngine US, so
+  `tipIncome` sets `tip_income` and is also added to `employment_income`;
+  with a listed `tippedOccupationCode` (`TIPPED_OCCUPATIONS`, from the final
+  section 224 regulations) they can qualify for the 2025-2028 tip deduction. Property tests check the
   adapter against a snapshot of the PolicyEngine US variable graph (refresh it
   with `bun run regenerate-variable-graph`). Each total the adapter sets
   directly, and each variable that more than one field sets, is listed with
@@ -100,9 +158,9 @@ for migrating from each app's local wizard.
   input for one person on a variable the model computes gives everyone else
   a stored default instead of the computed value: `ssi` sent for one adult
   zeroed the other adult's SSI. The adapter therefore sends computed
-  variables for every person or no one, except employment and
-  self-employment income, which policyengine-us's Simulation moves onto
-  input variables. `kind` is sent for everyone as `is_tax_unit_dependent`.
+  variables for every person or no one, except employment income,
+  self-employment income and long-term capital gains, which
+  policyengine-us's Simulation moves onto input variables. `kind` is sent for everyone as `is_tax_unit_dependent`.
   `isFullTimeStudent` is sent as the input `is_full_time_college_student`,
   and only from age 18, because the model counts ages 5 to 17 as K-12
   students. `ssiAmount` is sent as `ssi` only when every person has an
@@ -118,6 +176,8 @@ src/
   us-household/      types, draft, validate, normalize, serialize, counties
     adapters/        toV1HouseholdPayload — PolicyEngine API V1 envelope
     data/            counties-by-state.json
+  uk-household/      types, codes, defaults, draft, validate, serialize, State Pension
+    adapters/        toHouseholdImpactRequest — the UK Autumn Budget dashboard's API
 tests/               vitest unit and round-trip tests
 scripts/             generate-counties.ts, generate-variable-graph.ts
 ```
@@ -129,6 +189,7 @@ bun install
 bun run test
 bun run typecheck
 bun run build
+bun run check:consumer-types   # NodeNext (ESM and CommonJS) and Bundler apps type-check against dist
 bun run test:live   # adapter output against api.policyengine.org (network)
 ```
 

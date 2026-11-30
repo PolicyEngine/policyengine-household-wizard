@@ -1,5 +1,13 @@
 import { createBlankDraft } from './draft';
-import type { USHouseholdDraft, USPersonDraft, USPersonFlags, USPersonIncomes } from './types';
+import { toAmount } from './amount';
+import type {
+  USHouseholdDraft,
+  USPersonDraft,
+  USPersonExpenses,
+  USPersonFlags,
+  USPersonIncomes,
+  USPersonOccupation,
+} from './types';
 
 /**
  * Compact URL-safe serialization for the household draft. The format is
@@ -10,11 +18,11 @@ import type { USHouseholdDraft, USPersonDraft, USPersonFlags, USPersonIncomes } 
  *                  &p=adult:35:e50000:se-1200.5,adult:33:e20000:-D,dep:6:S`
  *
  * People are comma-separated. Each person is colon-separated: kind (`adult` or
- * `dep`), age (empty when unset), then one token per set field. An amount
+ * `dep`), age (empty when unset), then one token per set field. A numeric
  * token is its key followed by the number (`e50000`, `se-1200.5`, `e0`). A
  * flag token is its key for `true` (`D`) or `-` and its key for `false` (`-D`).
  *
- * Amount keys:
+ * Numeric keys:
  *   - `e`       = employmentIncome
  *   - `s`       = ssiAmount
  *   - `d`       = ssdiAmount
@@ -29,6 +37,14 @@ import type { USHouseholdDraft, USPersonDraft, USPersonFlags, USPersonIncomes } 
  *   - `uc`      = unemploymentCompensation
  *   - `cs`      = childSupportReceived
  *   - `misc`    = miscellaneousIncome
+ *   - `tip`     = tipIncome
+ *   - `nqdiv`   = nonQualifiedDividendIncome
+ *   - `cgst`    = shortTermCapitalGains
+ *   - `cglt`    = longTermCapitalGains
+ *   - `cash`    = charitableCashDonations
+ *   - `mort`    = mortgageInterest
+ *   - `retax`   = realEstateTaxes
+ *   - `toc`     = tippedOccupationCode
  *
  * Flag keys:
  *   - `D` = isDisabled
@@ -41,15 +57,17 @@ import type { USHouseholdDraft, USPersonDraft, USPersonFlags, USPersonIncomes } 
  * self-employment income, not SSI. If a key repeats, the last token wins.
  * Unknown tokens are ignored, and so is an amount token with a leading `-`.
  *
- * Numbers are written with `String()` and read with `parseFloat`, so every
- * finite amount or age decodes to the number that was encoded, including
- * zero, negatives and fractions (`-0` becomes `0`). Only values of the
- * declared types are written: finite numbers for ages and amounts, booleans
- * for flags. Anything else is treated as unset. Person ids are reassigned in
- * order (`adult-1`, `dependent-1`, …); `label` and `extras` are not encoded.
- * Household fields work as in 0.1: empty `state`, `county` and `zip` are not
- * written, a `marital` other than `single` or `married` reads as unset, and
- * `year` is read with `parseInt`, so only whole years round-trip.
+ * Numbers are written with `String()` and read with `parseFloat`, so each
+ * finite age and numeric person field round-trips exactly, including zero,
+ * negatives and fractions (`-0` becomes `0`). The encoder writes finite
+ * numbers for numeric fields and booleans for flags. Anything else is treated
+ * as unset. Person ids are reassigned in order (`adult-1`, `dependent-1`, …),
+ * and the format omits `label` and `extras`.
+ *
+ * The `childcare=3000` parameter carries annual household childcare costs,
+ * including 0. Other household fields follow the 0.1 rules. The encoder omits
+ * empty `state`, `county` and `zip`. The decoder reads `single` and `married`
+ * for `marital` and uses `parseInt` for `year`, so whole years round-trip.
  *
  * Compatibility:
  *   - Keys never change meaning. A new field gets a new key made of ASCII
@@ -65,8 +83,10 @@ import type { USHouseholdDraft, USPersonDraft, USPersonFlags, USPersonIncomes } 
  *     reads `e`, `s`, `d` and `true` flags from newer links.
  */
 
-/** Typed over every income field, so a new field fails typecheck until it has a key. */
-export const INCOME_KEYS: Record<keyof Required<USPersonIncomes>, string> = {
+type NumberField = keyof (USPersonIncomes & USPersonExpenses & USPersonOccupation);
+
+/** A new numeric person field fails typecheck until it has a key. */
+export const NUMBER_KEYS: Record<NumberField, string> = {
   employmentIncome: 'e',
   ssiAmount: 's',
   ssdiAmount: 'd',
@@ -81,6 +101,14 @@ export const INCOME_KEYS: Record<keyof Required<USPersonIncomes>, string> = {
   unemploymentCompensation: 'uc',
   childSupportReceived: 'cs',
   miscellaneousIncome: 'misc',
+  tipIncome: 'tip',
+  nonQualifiedDividendIncome: 'nqdiv',
+  shortTermCapitalGains: 'cgst',
+  longTermCapitalGains: 'cglt',
+  charitableCashDonations: 'cash',
+  mortgageInterest: 'mort',
+  realEstateTaxes: 'retax',
+  tippedOccupationCode: 'toc',
 };
 
 export const FLAG_KEYS: Record<keyof Required<USPersonFlags>, string> = {
@@ -91,15 +119,15 @@ export const FLAG_KEYS: Record<keyof Required<USPersonFlags>, string> = {
   needsCare: 'C',
 };
 
-const INCOME_ENTRIES = Object.entries(INCOME_KEYS) as Array<[keyof USPersonIncomes, string]>;
+const NUMBER_ENTRIES = Object.entries(NUMBER_KEYS) as Array<[NumberField, string]>;
 const FLAG_ENTRIES = Object.entries(FLAG_KEYS) as Array<[keyof USPersonFlags, string]>;
 
 type TokenKey =
-  | { key: string; field: keyof USPersonIncomes; isFlag: false }
+  | { key: string; field: NumberField; isFlag: false }
   | { key: string; field: keyof USPersonFlags; isFlag: true };
 
 const KEYS_LONGEST_FIRST: TokenKey[] = [
-  ...INCOME_ENTRIES.map(([field, key]): TokenKey => ({ key, field, isFlag: false })),
+  ...NUMBER_ENTRIES.map(([field, key]): TokenKey => ({ key, field, isFlag: false })),
   ...FLAG_ENTRIES.map(([field, key]): TokenKey => ({ key, field, isFlag: true })),
 ].sort((a, b) => b.key.length - a.key.length);
 
@@ -117,7 +145,7 @@ function serializePerson(person: USPersonDraft): string {
     person.kind === 'adult' ? 'adult' : 'dep',
     formatNumber(person.age) ?? '',
   ];
-  for (const [field, key] of INCOME_ENTRIES) {
+  for (const [field, key] of NUMBER_ENTRIES) {
     const value = formatNumber(person[field]);
     if (value !== null) {
       segments.push(`${key}${value}`);
@@ -173,6 +201,8 @@ export function serializeDraft(draft: USHouseholdDraft): string {
   if (draft.zip) params.set('zip', draft.zip);
   if (draft.maritalStatus) params.set('marital', draft.maritalStatus);
   params.set('year', String(draft.year));
+  const childcare = toAmount(draft.childcareExpenses);
+  if (childcare !== undefined) params.set('childcare', String(childcare));
   if (draft.people.length > 0) {
     params.set('p', draft.people.map(serializePerson).join(','));
   }
@@ -182,6 +212,8 @@ export function serializeDraft(draft: USHouseholdDraft): string {
 export function deserializeDraft(query: string | URLSearchParams): USHouseholdDraft {
   const params = typeof query === 'string' ? new URLSearchParams(query) : query;
   const draft = createBlankDraft();
+  const childcare = toAmount(params.get('childcare'));
+  if (childcare !== undefined) draft.childcareExpenses = childcare;
 
   const state = params.get('state');
   if (state) draft.state = state;

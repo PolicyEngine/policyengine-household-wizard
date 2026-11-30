@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   FLAG_KEYS,
-  INCOME_KEYS,
+  NUMBER_KEYS,
   deserializeDraft,
   serializeDraft,
 } from '@/us-household/serialize';
@@ -23,9 +23,10 @@ import {
  * is the codec as published in 0.1.0.
  *
  * 1. Round trip: decoding an encoded draft returns every person field (kind,
- *    age, flags, amounts) and every household field. Ids are reassigned in
+ *    age, flags, numeric fields) and every household field. Ids are reassigned in
  *    order, `label` and `extras` are dropped, -0 reads as 0, and values outside
- *    the declared types read as unset. Household fields keep their 0.1 rules:
+ *    the declared types read as unset. Childcare preserves explicit zero.
+ *    Other household fields keep their 0.1 rules:
  *    empty `state`, `county` and `zip` read as unset, and the generator uses
  *    whole years and valid marital statuses, the only ones the format carries.
  * 2. Canonical form: re-encoding a decoded link gives the same string.
@@ -42,7 +43,7 @@ import {
 
 const RUNS = { numRuns: 500 };
 
-const INCOME_FIELDS = Object.keys(INCOME_KEYS) as Array<keyof USPersonIncomes>;
+const NUMBER_FIELDS = Object.keys(NUMBER_KEYS) as Array<keyof typeof NUMBER_KEYS>;
 const FLAG_FIELDS = Object.keys(FLAG_KEYS) as Array<keyof USPersonFlags>;
 const INCOME_FIELDS_010: Array<keyof USPersonIncomes> = [
   'employmentIncome',
@@ -50,7 +51,7 @@ const INCOME_FIELDS_010: Array<keyof USPersonIncomes> = [
   'ssdiAmount',
 ];
 const KEYS_010 = ['e', 's', 'd', 'D', 'B', 'S', 'P', 'C'];
-const KEYS_SINCE_010 = Object.values(INCOME_KEYS).filter((key) => !KEYS_010.includes(key));
+const KEYS_SINCE_010 = Object.values(NUMBER_KEYS).filter((key) => !KEYS_010.includes(key));
 
 // Whole dollars, cents, zero, -0, losses, and extreme magnitudes that String()
 // writes in exponent notation.
@@ -93,7 +94,7 @@ function draftArb({ wrongTypes = false, only010 = false }: DraftArbOptions = {})
         finiteNumberArb,
         fc.constantFrom(Number.NaN, Infinity),
       );
-  const incomeFields = only010 ? INCOME_FIELDS_010 : INCOME_FIELDS;
+  const numberFields = only010 ? INCOME_FIELDS_010 : NUMBER_FIELDS;
 
   const personArb = fc
     .record({
@@ -102,13 +103,13 @@ function draftArb({ wrongTypes = false, only010 = false }: DraftArbOptions = {})
       age: ageArb,
       label: fc.option(fc.string(), { nil: undefined }),
       extras: fc.option(fc.dictionary(fc.string(), fc.jsonValue()), { nil: undefined }),
-      amounts: fc.tuple(...incomeFields.map(() => amountArb)),
+      numbers: fc.tuple(...numberFields.map(() => amountArb)),
       flags: fc.tuple(...FLAG_FIELDS.map(() => flagArb)),
     })
-    .map(({ amounts, flags, ...rest }) => {
+    .map(({ numbers, flags, ...rest }) => {
       const person: Record<string, unknown> = { ...rest };
-      incomeFields.forEach((field, index) => {
-        person[field] = amounts[index];
+      numberFields.forEach((field, index) => {
+        person[field] = numbers[index];
       });
       FLAG_FIELDS.forEach((field, index) => {
         person[field] = flags[index];
@@ -131,6 +132,9 @@ function draftArb({ wrongTypes = false, only010 = false }: DraftArbOptions = {})
     zip: textArb,
     maritalStatus: fc.constantFrom<USHouseholdDraft['maritalStatus']>(null, 'single', 'married'),
     year: fc.maxSafeInteger(),
+    childcareExpenses: only010
+      ? fc.constant(undefined)
+      : fc.option(finiteNumberArb, { nil: undefined }),
     people: fc.array(personArb, { maxLength: 6 }),
     extras: fc.option(fc.dictionary(fc.string(), fc.jsonValue()), { nil: undefined }),
   }).map((draft) => ({ ...draft }) as USHouseholdDraft);
@@ -175,10 +179,10 @@ function withoutUndefined(fields: Record<string, unknown>): Partial<USPersonDraf
 
 /** Invariant 1: what the current encoder carries for each person. */
 function expectedRoundTrip(draft: USHouseholdDraft): USHouseholdDraft {
-  return decodedShape(draft, (person) =>
+  const expected = decodedShape(draft, (person) =>
     withoutUndefined({
       age: finiteOrUndefined(person.age) ?? null,
-      ...Object.fromEntries(INCOME_FIELDS.map((field) => [field, finiteOrUndefined(person[field])])),
+      ...Object.fromEntries(NUMBER_FIELDS.map((field) => [field, finiteOrUndefined(person[field])])),
       ...Object.fromEntries(
         FLAG_FIELDS.map((field) => [
           field,
@@ -187,6 +191,11 @@ function expectedRoundTrip(draft: USHouseholdDraft): USHouseholdDraft {
       ),
     }),
   );
+  const childcareExpenses = finiteOrUndefined(draft.childcareExpenses);
+  if (childcareExpenses !== undefined) {
+    expected.childcareExpenses = childcareExpenses;
+  }
+  return expected;
 }
 
 /**
@@ -324,7 +333,7 @@ describe('serializeDraft / deserializeDraft invariants', () => {
 
 describe('URL keys', () => {
   it('keep their meaning', () => {
-    expect(INCOME_KEYS).toMatchObject({
+    expect(NUMBER_KEYS).toMatchObject({
       employmentIncome: 'e',
       ssiAmount: 's',
       ssdiAmount: 'd',
@@ -339,6 +348,14 @@ describe('URL keys', () => {
       unemploymentCompensation: 'uc',
       childSupportReceived: 'cs',
       miscellaneousIncome: 'misc',
+      tipIncome: 'tip',
+      nonQualifiedDividendIncome: 'nqdiv',
+      shortTermCapitalGains: 'cgst',
+      longTermCapitalGains: 'cglt',
+      charitableCashDonations: 'cash',
+      mortgageInterest: 'mort',
+      realEstateTaxes: 'retax',
+      tippedOccupationCode: 'toc',
     });
     expect(FLAG_KEYS).toStrictEqual({
       isDisabled: 'D',
@@ -350,9 +367,9 @@ describe('URL keys', () => {
   });
 
   it('are unique, lowercase letters for amounts and one capital letter per flag', () => {
-    const keys = [...Object.values(INCOME_KEYS), ...Object.values(FLAG_KEYS)];
+    const keys = [...Object.values(NUMBER_KEYS), ...Object.values(FLAG_KEYS)];
     expect(new Set(keys).size).toBe(keys.length);
-    for (const key of Object.values(INCOME_KEYS)) {
+    for (const key of Object.values(NUMBER_KEYS)) {
       expect(key).toMatch(/^[a-z]+$/);
     }
     for (const key of Object.values(FLAG_KEYS)) {
