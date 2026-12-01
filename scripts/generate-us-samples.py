@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import random
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -216,12 +217,29 @@ def build(path):
     }
 
 
+def catalog_sha256(states):
+    payload = json.dumps(states, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def write_catalog(result, output):
+    provenance = {
+        **result["provenance"],
+        "catalogSha256": catalog_sha256(result["states"]),
+    }
+    catalog = {**result, "provenance": provenance}
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        temporary_output = Path(folder) / output.name
+        temporary_output.write_text(
+            json.dumps(catalog, separators=(",", ":"), allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        temporary_output.replace(output)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--output", type=Path, default=OUT)
     args = parser.parse_args()
-    result = build(args.source)
-    args.output.write_text(
-        json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n"
-    )
+    write_catalog(build(args.source), args.output)

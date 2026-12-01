@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib.util
+import json
 import math
 import random
 import tempfile
@@ -39,6 +40,16 @@ def member(role=b"HEAD", age=30, wages=40_000, marital=1):
 
 
 class SampleCatalogTest(unittest.TestCase):
+    def test_committed_fingerprint_matches_projected_states(self):
+        catalog = json.loads(generator.OUT.read_text())
+        provenance = catalog["provenance"]
+        if "catalogSha256" not in provenance:
+            fingerprint_file = generator.OUT.with_suffix(".fingerprint.json")
+            provenance = json.loads(fingerprint_file.read_text())
+        self.assertEqual(
+            provenance["catalogSha256"], generator.catalog_sha256(catalog["states"])
+        )
+
     def test_uses_recorded_roles_and_income_components(self):
         head = member(age=40, wages=13_000)
         spouse = member(b"SPOUSE", age=42, wages=14_201.7)
@@ -176,7 +187,42 @@ class SampleCatalogTest(unittest.TestCase):
                 patch.dict(generator.FIPS, {51: "VA", 11: "DC"}, clear=True),
             ):
                 result = generator.build(source)
-                self.assertEqual(result, generator.build(source))
+                rebuilt = generator.build(source)
+                self.assertEqual(result, rebuilt)
+
+                project = generator.project
+
+                def project_with_changed_income(members, filing):
+                    profile = project(members, filing)
+                    if profile is not None:
+                        profile["people"][0]["employmentIncome"] += 1
+                    return profile
+
+                with patch.object(generator, "project", project_with_changed_income):
+                    changed = generator.build(source)
+                self.assertEqual(result["provenance"], changed["provenance"])
+                self.assertNotEqual(result["states"], changed["states"])
+
+            output = Path(folder) / "catalog.json"
+            generator.write_catalog(result, output)
+            saved = output.read_text()
+            saved_fingerprint = json.loads(saved)["provenance"]["catalogSha256"]
+            generator.write_catalog(rebuilt, output)
+            self.assertEqual(output.read_text(), saved)
+
+            with (
+                patch.object(Path, "replace", side_effect=OSError("replace failed")),
+                self.assertRaisesRegex(OSError, "replace failed"),
+            ):
+                generator.write_catalog(changed, output)
+            self.assertEqual(output.read_text(), saved)
+
+            generator.write_catalog(changed, output)
+            regenerated = json.loads(output.read_text())
+            changed_fingerprint = regenerated["provenance"]["catalogSha256"]
+            self.assertNotEqual(changed_fingerprint, saved_fingerprint)
+            self.assertEqual(regenerated["states"], changed["states"])
+            self.assertEqual(changed_fingerprint, generator.catalog_sha256(changed["states"]))
         states = result["states"]
         source = result["provenance"]
         self.assertEqual(source["sourceHouseholds"], 4)
