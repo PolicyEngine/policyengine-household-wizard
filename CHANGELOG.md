@@ -1,3 +1,10 @@
+## [0.5.1] - 2026-12-01
+
+### Fixed
+
+- Expose a US sample catalog fingerprint so apps can verify saved sample slots before reopening them.
+
+
 ## [0.5.0] - 2026-11-20
 
 ### Added
