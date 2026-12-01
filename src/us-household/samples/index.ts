@@ -1,7 +1,7 @@
 import { createPerson } from '../draft';
 import type { USHouseholdDraft, USMaritalStatus, USPersonDraft } from '../types';
 import catalog from './catalog.json';
-import fingerprint from './catalog.fingerprint.json';
+import legacyFingerprint from './catalog.fingerprint.json';
 
 export interface DrawUsSampleHouseholdOptions {
   /** Omit to draw across states. State codes use two uppercase letters. */
@@ -118,7 +118,7 @@ function sampleFromSlot(selected: (typeof slots)[number]): UsSampleHousehold {
   return {
     id: selected.id,
     stateCode: selected.stateCode,
-    provenance: { ...catalog.provenance, ...fingerprint },
+    provenance: { ...legacyFingerprint, ...catalog.provenance },
     draft: {
       year: catalog.provenance.year, state: selected.stateCode, county: null, zip: null,
       maritalStatus: selected.profile.maritalStatus, people,

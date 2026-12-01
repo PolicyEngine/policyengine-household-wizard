@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import random
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -222,13 +223,18 @@ def catalog_sha256(states):
 
 
 def write_catalog(result, output):
-    fingerprint = {"catalogSha256": catalog_sha256(result["states"])}
-    output.write_text(
-        json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n"
-    )
-    output.with_suffix(".fingerprint.json").write_text(
-        json.dumps(fingerprint, separators=(",", ":")) + "\n"
-    )
+    provenance = {
+        **result["provenance"],
+        "catalogSha256": catalog_sha256(result["states"]),
+    }
+    catalog = {**result, "provenance": provenance}
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        temporary_output = Path(folder) / output.name
+        temporary_output.write_text(
+            json.dumps(catalog, separators=(",", ":"), allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        temporary_output.replace(output)
 
 
 if __name__ == "__main__":

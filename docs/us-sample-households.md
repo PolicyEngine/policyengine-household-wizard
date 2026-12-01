@@ -40,7 +40,9 @@ curl -fL -o /tmp/populace_us_2024.h5 \
 uv run --python 3.12 scripts/generate-us-samples.py /tmp/populace_us_2024.h5
 ```
 
-The generator writes `catalog.fingerprint.json` alongside `catalog.json`.
+The generator writes the fingerprint and projected states together in
+`catalog.json`. The checked-in catalog gets its fingerprint from
+`catalog.fingerprint.json`.
 Run the offline generator tests with a small fixture.
 
 ```sh

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as root from '../../src';
 import * as us from '../../src/us-household';
 import catalog from '../../src/us-household/samples/catalog.json';
@@ -79,6 +79,22 @@ describe('US sample households', () => {
     expect(drawn.provenance.catalogSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(getUsSampleHousehold(drawn.id)?.provenance.catalogSha256)
       .toBe(drawn.provenance.catalogSha256);
+  });
+
+  it('uses the embedded fingerprint when reopening a regenerated slot', async () => {
+    const catalogSha256 = 'a'.repeat(64);
+    vi.resetModules();
+    vi.doMock('../../src/us-household/samples/catalog.json', () => ({
+      default: { ...catalog, provenance: { ...catalog.provenance, catalogSha256 } },
+    }));
+    try {
+      const samples = await import('../../src/us-household/samples');
+      const sample = samples.getUsSampleHousehold('DC-0');
+      expect(sample?.provenance.catalogSha256).toBe(catalogSha256);
+    } finally {
+      vi.doUnmock('../../src/us-household/samples/catalog.json');
+      vi.resetModules();
+    }
   });
 
   it('looks up a fresh draft without changing the catalog or inventing unknown slots', () => {
