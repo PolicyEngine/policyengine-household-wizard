@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { toV1HouseholdPayload } from '@/us-household/adapters/v1Payload';
 import {
   FLAG_KEYS,
   NUMBER_KEYS,
@@ -24,8 +25,9 @@ import {
  *
  * 1. Round trip: decoding an encoded draft returns every person field (kind,
  *    age, flags, numeric fields) and every household field. Ids are reassigned in
- *    order, `label` and `extras` are dropped, -0 reads as 0, and values outside
- *    the declared types read as unset. Childcare preserves explicit zero.
+ *    order, `label` and `extras` are dropped, and -0 reads as 0. A numeric
+ *    string reads as its number, and other values outside the declared types
+ *    read as unset. Childcare preserves explicit zero.
  *    Other household fields keep their 0.1 rules:
  *    empty `state`, `county` and `zip` read as unset, and the generator uses
  *    whole years and valid marital statuses, the only ones the format carries.
@@ -39,6 +41,9 @@ import {
  *    the 0.1.0 link for the same draft, plus explicit zero amounts.
  * 6. Same bytes: for drafts 0.1 could express, the current encoder writes the
  *    0.1.0 string.
+ * 7. Same request: the V1 adapter sends the same data for a decoded draft as
+ *    for the original, numeric strings included. The one difference is a string
+ *    age, which the adapter sends as is and a link turns into a number.
  */
 
 const RUNS = { numRuns: 500 };
@@ -62,8 +67,31 @@ const finiteNumberArb = fc.oneof(
   fc.double({ noNaN: true, noDefaultInfinity: true }),
 );
 
+/**
+ * Strings a draft from JSON or a form can carry, with the number each must read
+ * as: an amount as in `toAmount`, an occupation code as in
+ * `toTippedOccupationCode`. A missing number means unset.
+ */
+const STRING_VALUES: Readonly<Record<string, { amount?: number; code?: number }>> = {
+  '0': { amount: 0, code: 0 },
+  '35': { amount: 35 },
+  '101': { amount: 101, code: 101 },
+  ' 102 ': { amount: 102, code: 102 },
+  '101.0': { amount: 101 },
+  '0x65': { amount: 101 },
+  '50000': { amount: 50000 },
+  '-1200.50': { amount: -1200.5 },
+  '5e4': { amount: 50000 },
+  '': {},
+  '  ': {},
+  'n/a': {},
+  '12 dollars': {},
+  Infinity: {},
+};
+const stringArb = fc.constantFrom<unknown>(...Object.keys(STRING_VALUES));
+
 interface DraftArbOptions {
-  /** Add values outside the declared types, which must read as unset. */
+  /** Add values outside the declared types: strings, null and wrong kinds. */
   wrongTypes?: boolean;
   /** Only what 0.1 could write: nonzero `e`, `s`, `d` and `true` flags. */
   only010?: boolean;
@@ -79,7 +107,7 @@ function draftArb({ wrongTypes = false, only010 = false }: DraftArbOptions = {})
         {
           weight: 1,
           arbitrary: wrongTypes
-            ? fc.constantFrom<unknown>(Number.NaN, Infinity, -Infinity, '500', true)
+            ? fc.oneof(fc.constantFrom<unknown>(Number.NaN, Infinity, -Infinity, true), stringArb)
             : fc.constantFrom(Number.NaN, Infinity, -Infinity),
         },
       );
@@ -93,6 +121,7 @@ function draftArb({ wrongTypes = false, only010 = false }: DraftArbOptions = {})
         fc.integer({ min: 0, max: 120 }),
         finiteNumberArb,
         fc.constantFrom(Number.NaN, Infinity),
+        wrongTypes ? stringArb : fc.constant(null),
       );
   const numberFields = only010 ? INCOME_FIELDS_010 : NUMBER_FIELDS;
 
@@ -134,10 +163,12 @@ function draftArb({ wrongTypes = false, only010 = false }: DraftArbOptions = {})
     year: fc.maxSafeInteger(),
     childcareExpenses: only010
       ? fc.constant(undefined)
-      : fc.option(finiteNumberArb, { nil: undefined }),
+      : fc.option(wrongTypes ? fc.oneof(finiteNumberArb, stringArb) : finiteNumberArb, {
+          nil: undefined,
+        }),
     people: fc.array(personArb, { maxLength: 6 }),
     extras: fc.option(fc.dictionary(fc.string(), fc.jsonValue()), { nil: undefined }),
-  }).map((draft) => ({ ...draft }) as USHouseholdDraft);
+  }).map((draft) => ({ ...draft }) as unknown as USHouseholdDraft);
 }
 
 function finiteOrUndefined(value: unknown): number | undefined {
@@ -145,6 +176,11 @@ function finiteOrUndefined(value: unknown): number | undefined {
     return undefined;
   }
   return value === 0 ? 0 : value;
+}
+
+/** The number the current encoder writes for a value, if any. */
+function expectedNumber(value: unknown, kind: 'amount' | 'code' = 'amount'): number | undefined {
+  return typeof value === 'string' ? STRING_VALUES[value][kind] : finiteOrUndefined(value);
 }
 
 /** The draft a link decodes to, given how each person field is read back. */
@@ -181,8 +217,13 @@ function withoutUndefined(fields: Record<string, unknown>): Partial<USPersonDraf
 function expectedRoundTrip(draft: USHouseholdDraft): USHouseholdDraft {
   const expected = decodedShape(draft, (person) =>
     withoutUndefined({
-      age: finiteOrUndefined(person.age) ?? null,
-      ...Object.fromEntries(NUMBER_FIELDS.map((field) => [field, finiteOrUndefined(person[field])])),
+      age: expectedNumber(person.age) ?? null,
+      ...Object.fromEntries(
+        NUMBER_FIELDS.map((field) => [
+          field,
+          expectedNumber(person[field], field === 'tippedOccupationCode' ? 'code' : 'amount'),
+        ]),
+      ),
       ...Object.fromEntries(
         FLAG_FIELDS.map((field) => [
           field,
@@ -191,7 +232,7 @@ function expectedRoundTrip(draft: USHouseholdDraft): USHouseholdDraft {
       ),
     }),
   );
-  const childcareExpenses = finiteOrUndefined(draft.childcareExpenses);
+  const childcareExpenses = expectedNumber(draft.childcareExpenses);
   if (childcareExpenses !== undefined) {
     expected.childcareExpenses = childcareExpenses;
   }
@@ -325,6 +366,27 @@ describe('serializeDraft / deserializeDraft invariants', () => {
     fc.assert(
       fc.property(draftArb({ only010: true }), (draft) => {
         expect(serializeDraft(draft)).toBe(serializeDraft010(draft));
+      }),
+      RUNS,
+    );
+  });
+
+  it('7. leads to the same V1 request as the original draft', () => {
+    // Through JSON, as the request is sent, which also reads -0 as 0.
+    const requestData = (draft: USHouseholdDraft) =>
+      JSON.parse(JSON.stringify(toV1HouseholdPayload(draft).data)) as unknown;
+    fc.assert(
+      fc.property(draftArb({ wrongTypes: true }), (draft) => {
+        const decoded = deserializeDraft(serializeDraft(draft));
+        const original = {
+          ...draft,
+          people: draft.people.map((person, index) => ({
+            ...person,
+            id: decoded.people[index].id,
+            age: expectedNumber(person.age) ?? null,
+          })),
+        };
+        expect(requestData(decoded)).toStrictEqual(requestData(original));
       }),
       RUNS,
     );

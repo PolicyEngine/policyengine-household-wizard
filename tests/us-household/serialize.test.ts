@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addPerson, createBlankDraft } from '@/us-household/draft';
 import { NUMBER_KEYS, deserializeDraft, serializeDraft } from '@/us-household/serialize';
-import type { USHouseholdDraft } from '@/us-household/types';
+import type { USHouseholdDraft, USPersonDraft } from '@/us-household/types';
 import {
   deserializeDraft as deserializeDraft010,
   serializeDraft as serializeDraft010,
@@ -184,6 +184,22 @@ describe('URL format', () => {
     expect(serializeDraft(everyField)).toBe(everyFieldQuery);
   });
 
+  it('writes the same string when every number is a numeric string', () => {
+    const asStrings = {
+      ...everyField,
+      childcareExpenses: '0',
+      people: everyField.people.map((person) =>
+        Object.fromEntries(
+          Object.entries(person).map(([field, value]) => [
+            field,
+            typeof value === 'number' ? String(value) : value,
+          ]),
+        ),
+      ),
+    } as unknown as USHouseholdDraft;
+    expect(serializeDraft(asStrings)).toBe(everyFieldQuery);
+  });
+
   it('reads the pinned string back to the same draft', () => {
     expect(deserializeDraft(everyFieldQuery)).toStrictEqual(everyField);
   });
@@ -198,6 +214,83 @@ describe('URL format', () => {
       { id: 'adult-2', kind: 'adult', age: 33, employmentIncome: 20000, isDisabled: false },
       { id: 'dependent-1', kind: 'dependent', age: 6, isFullTimeStudent: true },
     ]);
+  });
+});
+
+describe('strings in number fields', () => {
+  // Outside the declared types, but drafts from JSON or forms can carry them.
+  function personToken(fields: Record<string, unknown>): string | null {
+    const draft = createBlankDraft(2026);
+    draft.people.push({ id: 'a', kind: 'adult', age: null, ...fields } as unknown as USPersonDraft);
+    return new URLSearchParams(serializeDraft(draft)).get('p');
+  }
+
+  it.each(['', '  ', 'n/a', '12 dollars', '50,000', '30:-D', 'e5', 'NaN', 'Infinity'])(
+    'leaves out %j, which is not a number',
+    (value) => {
+      const numbers = Object.fromEntries(Object.keys(NUMBER_KEYS).map((field) => [field, value]));
+      expect(personToken({ age: value, ...numbers })).toBe('adult:');
+    },
+  );
+
+  it('writes the value of a numeric string, whatever its spelling', () => {
+    expect(personToken({ age: ' 35 ', employmentIncome: '5e4', selfEmploymentIncome: '-12.50' })).toBe(
+      'adult:35:e50000:se-12.5',
+    );
+  });
+
+  it('reads an occupation code string as the V1 adapter does', () => {
+    expect(personToken({ tippedOccupationCode: '101' })).toBe('adult::toc101');
+    expect(personToken({ tippedOccupationCode: '0' })).toBe('adult::toc0');
+    // Number() reads the first two as 101, which would claim the deduction.
+    for (const code of ['0x65', '101.0', '999']) {
+      expect(personToken({ tippedOccupationCode: code })).toBe('adult:');
+    }
+  });
+});
+
+describe('links written by 0.5.2', () => {
+  // 0.5.2 wrote numeric strings as they were, an SSI amount of 0 and childcare.
+  const link052 =
+    'state=CA&marital=married&year=2026&childcare=3000' +
+    '&p=adult%3A35%3Ae50000%3As0%2Cadult%3A33%3Ae-1500%3As9432%3Ad18000%3AD%2Cdep%3A6%3As0%3AS';
+  const read052: USHouseholdDraft = {
+    state: 'CA',
+    county: null,
+    zip: null,
+    maritalStatus: 'married',
+    year: 2026,
+    childcareExpenses: 3000,
+    people: [
+      { id: 'adult-1', kind: 'adult', age: 35, employmentIncome: 50000, ssiAmount: 0 },
+      {
+        id: 'adult-2',
+        kind: 'adult',
+        age: 33,
+        employmentIncome: -1500,
+        ssiAmount: 9432,
+        ssdiAmount: 18000,
+        isDisabled: true,
+      },
+      { id: 'dependent-1', kind: 'dependent', age: 6, ssiAmount: 0, isFullTimeStudent: true },
+    ],
+  };
+
+  it('read the same here', () => {
+    expect(deserializeDraft(link052)).toStrictEqual(read052);
+  });
+
+  it('are written the same here, from numbers or numeric strings', () => {
+    expect(serializeDraft(read052)).toBe(link052);
+    const withStrings = {
+      ...read052,
+      childcareExpenses: '3000',
+      people: [
+        { ...read052.people[0], age: '35', employmentIncome: '50000', ssiAmount: '0' },
+        ...read052.people.slice(1),
+      ],
+    } as unknown as USHouseholdDraft;
+    expect(serializeDraft(withStrings)).toBe(link052);
   });
 });
 
