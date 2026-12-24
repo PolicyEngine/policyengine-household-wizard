@@ -81,12 +81,12 @@ export function getStateName(code: string | null | undefined): string | null {
 
 /**
  * ZIP-prefix to state lookup. The first three digits of a ZIP code map to a
- * state in nearly every case; this table covers the standard ranges and
- * matches the data Coverage Compass already uses.
+ * state in nearly every case; this table covers the standard ranges.
  *
  * Ranges that map to multiple states have been resolved to the dominant
- * jurisdiction. Apps that need certainty for those edge cases should ask the
- * user to confirm state directly.
+ * jurisdiction. `ZIP_EXCEPTIONS` below lists exact ZIPs that differ from their
+ * range or fall outside every range; it is not a complete list. Apps that need
+ * certainty for other edge cases should ask the user to confirm state directly.
  */
 const ZIP_PREFIX_RANGES: ReadonlyArray<readonly [number, number, string]> = [
   [600, 999, 'MA'],
@@ -101,7 +101,9 @@ const ZIP_PREFIX_RANGES: ReadonlyArray<readonly [number, number, string]> = [
   [10000, 14999, 'NY'],
   [15000, 19699, 'PA'],
   [19700, 19999, 'DE'],
-  [20000, 20599, 'DC'],
+  [20000, 20099, 'DC'],
+  [20100, 20199, 'VA'],
+  [20200, 20599, 'DC'],
   [20600, 21999, 'MD'],
   [22000, 24699, 'VA'],
   [24700, 26999, 'WV'],
@@ -119,7 +121,8 @@ const ZIP_PREFIX_RANGES: ReadonlyArray<readonly [number, number, string]> = [
   [48000, 49999, 'MI'],
   [50000, 52999, 'IA'],
   [53000, 54999, 'WI'],
-  [55000, 56999, 'MN'],
+  [55000, 56899, 'MN'],
+  [56900, 56999, 'DC'],
   [57000, 57999, 'SD'],
   [58000, 58999, 'ND'],
   [59000, 59999, 'MT'],
@@ -137,6 +140,7 @@ const ZIP_PREFIX_RANGES: ReadonlyArray<readonly [number, number, string]> = [
   [84000, 84999, 'UT'],
   [85000, 86999, 'AZ'],
   [87000, 88499, 'NM'],
+  [88500, 88599, 'TX'],
   [88900, 89999, 'NV'],
   [90000, 96199, 'CA'],
   [96700, 96899, 'HI'],
@@ -145,6 +149,18 @@ const ZIP_PREFIX_RANGES: ReadonlyArray<readonly [number, number, string]> = [
   [99500, 99999, 'AK'],
 ];
 
+/**
+ * Exact five-digit ZIPs, checked before `ZIP_PREFIX_RANGES`. Keys are text so
+ * that '00501' matches and the three-digit input '501' does not.
+ */
+const ZIP_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
+  ['00501', 'NY'], // Holtsville
+  ['00544', 'NY'], // Holtsville
+  ['06390', 'NY'], // Fishers Island
+  ['73960', 'TX'], // Texhoma
+  ['83414', 'WY'], // Alta
+]);
+
 export function getStateFromZip(zip: string | null | undefined): string | null {
   if (!zip) {
     return null;
@@ -152,6 +168,10 @@ export function getStateFromZip(zip: string | null | undefined): string | null {
   const digits = zip.replace(/\D/g, '');
   if (digits.length < 3) {
     return null;
+  }
+  const exception = ZIP_EXCEPTIONS.get(digits.slice(0, 5));
+  if (exception) {
+    return exception;
   }
   const prefix = parseInt(digits.slice(0, Math.min(digits.length, 5)) || '0', 10);
   if (Number.isNaN(prefix)) {

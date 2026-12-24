@@ -49,9 +49,47 @@ describe('getStateFromZip', () => {
   it('handles 9-digit ZIPs by using the first five digits', () => {
     expect(getStateFromZip('94703-1234')).toBe('CA');
   });
+  it('puts 201xx in Virginia, between two DC blocks', () => {
+    expect(getStateFromZip('20001')).toBe('DC');
+    expect(getStateFromZip('20099')).toBe('DC');
+    expect(getStateFromZip('20100')).toBe('VA');
+    expect(getStateFromZip('20147')).toBe('VA'); // Ashburn
+    expect(getStateFromZip('20147-1234')).toBe('VA');
+    expect(getStateFromZip('20199')).toBe('VA');
+    expect(getStateFromZip('20200')).toBe('DC');
+    expect(getStateFromZip('20500')).toBe('DC');
+  });
+  it('puts 569xx, DC government ZIPs, in DC', () => {
+    expect(getStateFromZip('56801')).toBe('MN');
+    expect(getStateFromZip('56899')).toBe('MN');
+    expect(getStateFromZip('56900')).toBe('DC');
+    expect(getStateFromZip('56901')).toBe('DC');
+    expect(getStateFromZip('56999')).toBe('DC');
+    expect(getStateFromZip('57000')).toBe('SD');
+  });
+  it('puts 885xx in Texas', () => {
+    expect(getStateFromZip('88499')).toBe('NM');
+    expect(getStateFromZip('88500')).toBe('TX');
+    expect(getStateFromZip('88510')).toBe('TX'); // El Paso
+    expect(getStateFromZip('88599')).toBe('TX');
+    expect(getStateFromZip('88600')).toBeNull();
+  });
+  it('maps single ZIPs that differ from the range around them', () => {
+    expect(getStateFromZip('00501')).toBe('NY'); // Holtsville
+    expect(getStateFromZip('00544')).toBe('NY'); // Holtsville
+    expect(getStateFromZip('06390')).toBe('NY'); // Fishers Island
+    expect(getStateFromZip('06390-1234')).toBe('NY');
+    expect(getStateFromZip('06389')).toBe('CT');
+    expect(getStateFromZip('73960')).toBe('TX'); // Texhoma
+    expect(getStateFromZip('73959')).toBe('OK');
+    expect(getStateFromZip('83414')).toBe('WY'); // Alta
+    expect(getStateFromZip('83413')).toBe('ID');
+  });
   it('returns null for short or invalid inputs', () => {
     expect(getStateFromZip('')).toBeNull();
     expect(getStateFromZip('1')).toBeNull();
+    expect(getStateFromZip('501')).toBeNull();
+    expect(getStateFromZip('544')).toBeNull();
     expect(getStateFromZip(null)).toBeNull();
   });
 });

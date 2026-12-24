@@ -18,6 +18,18 @@ The catalog leaves other characteristics, including blindness, pregnancy and nee
 
 Within each state the generator draws 32 times with replacement, in proportion to eligible household weights. The seed incorporates the state code. Each slot within a state then carries an equal share of its state's total eligible weight. On an initial national draw, states enter in proportion to their total eligible weights. An initial state draw selects a slot uniformly. A reroll can exclude the previous profile when another profile exists. The finite catalog can include repeated profiles and can miss uncommon household types.
 
+## Reopening a saved slot
+
+Save the sample's `id` and `provenance.catalogSha256` together. To reopen it,
+call `getUsSampleHousehold(saved.id)` and use the returned draft only if its
+`provenance.catalogSha256` matches the saved fingerprint. If the lookup returns
+`undefined` or the fingerprints differ, treat the saved sample as unavailable
+in the current catalog.
+
+The fingerprint is the SHA-256 of the catalog's `states` object serialized as
+compact UTF-8 JSON with sorted object keys. It covers the ordered household
+slots and state weights. `provenance.sha256` is the source HDF5 checksum.
+
 ## Regenerating the catalog
 
 Download the pinned artifact (about 789 MiB) or use a cached copy. The generator verifies its SHA-256 against the certified bundle before reading it. Run these commands from the repository root.
@@ -28,6 +40,9 @@ curl -fL -o /tmp/populace_us_2024.h5 \
 uv run --python 3.12 scripts/generate-us-samples.py /tmp/populace_us_2024.h5
 ```
 
+The generator writes the fingerprint and projected states together in
+`catalog.json`. The checked-in catalog gets its fingerprint from
+`catalog.fingerprint.json`.
 Run the offline generator tests with a small fixture.
 
 ```sh

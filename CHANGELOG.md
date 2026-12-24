@@ -1,3 +1,17 @@
+## [0.5.2] - 2026-12-24
+
+### Fixed
+
+- `getStateFromZip` now returns Virginia for 201xx ZIPs (Northern Virginia), which it read as DC. It also returns DC for 569xx, Texas for 885xx (El Paso), and the right state for five single ZIPs: 00501, 00544 and 06390 (New York), 73960 (Texas) and 83414 (Wyoming).
+
+
+## [0.5.1] - 2026-12-01
+
+### Fixed
+
+- Expose a US sample catalog fingerprint so apps can verify saved sample slots before reopening them.
+
+
 ## [0.5.0] - 2026-11-20
 
 ### Added
