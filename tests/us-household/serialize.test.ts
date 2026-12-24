@@ -263,6 +263,22 @@ describe('links written by 0.1.0', () => {
     });
   });
 
+  it('reads a token inside a string age 0.1.0 wrote as is', () => {
+    // Also outside the declared types: 0.1.0 ignored `-D`, which now marks the
+    // flag false.
+    const draft = { ...createBlankDraft(2026), people: [] } as USHouseholdDraft;
+    draft.people.push({ id: 'a', kind: 'adult', age: '30:-D' as unknown as number });
+    const link = serializeDraft010(draft);
+    expect(new URLSearchParams(link).get('p')).toBe('adult:30:-D');
+    expect(deserializeDraft010(link).people[0]).toStrictEqual({ id: 'adult-1', kind: 'adult', age: 30 });
+    expect(deserializeDraft(link).people[0]).toStrictEqual({
+      id: 'adult-1',
+      kind: 'adult',
+      age: 30,
+      isDisabled: false,
+    });
+  });
+
   it('keeps the cents and exponents that 0.1.0 dropped', () => {
     // `%2B` is the `+` of `1e+21`; a bare `+` in a query string reads as a space.
     const link = 'p=adult:30:e50000.75:s1e%2B21:d5e-7';

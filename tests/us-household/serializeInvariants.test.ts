@@ -33,7 +33,7 @@ import {
  * 3. Purity: encoding is deterministic and leaves the draft unchanged.
  * 4. 0.1 links: a link written by 0.1.0 decodes to what it carries, and any
  *    string of 0.1 tokens with whole numbers decodes exactly as in 0.1.0. A
- *    0.1.0 string amount that spells a newer key is the one disclosed
+ *    0.1.0 string age or amount that spells a newer token is the disclosed
  *    exception, pinned in serialize.test.ts.
  * 5. Newer links in 0.1.0: the 0.1.0 decoder reads a current link as it read
  *    the 0.1.0 link for the same draft, plus explicit zero amounts.

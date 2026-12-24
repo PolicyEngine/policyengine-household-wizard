@@ -74,9 +74,11 @@ import type {
  *     letters, lowercase for amounts, that does not start with a flag letter.
  *   - Version 0.1 wrote only `e`, `s`, `d` and `true` flags, and skipped zero
  *     amounts. Its links decode as before, except that fractions and exponents
- *     are kept: 0.1 read `e50000.75` as 50000. The one other difference comes
- *     from values outside the types: 0.1 wrote a string amount as is, so
- *     `ssiAmount: 'e5'` became `se5`, which now reads as self-employment income.
+ *     are kept: 0.1 read `e50000.75` as 50000. The other differences come from
+ *     values outside the types: 0.1 wrote a string age or amount as is, so a
+ *     string can spell a token that 0.1 ignored and this version reads.
+ *     `ssiAmount: 'e5'` became `se5`, which now reads as self-employment income,
+ *     and `age: '30:-D'` now also reads as `isDisabled: false`.
  *   - A 0.1 decoder reads the first letter of each token and ignores every
  *     token added since: none starts with a flag letter, and in `se`, `ss`
  *     and `div` a letter, not a number, follows the amount key. So 0.1 still
