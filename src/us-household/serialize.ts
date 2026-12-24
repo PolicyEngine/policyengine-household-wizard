@@ -1,5 +1,6 @@
 import { createBlankDraft } from './draft';
 import { toAmount } from './amount';
+import { toTippedOccupationCode } from './tippedOccupations';
 import type {
   USHouseholdDraft,
   USPersonDraft,
@@ -59,10 +60,13 @@ import type {
  *
  * Numbers are written with `String()` and read with `parseFloat`, so each
  * finite age and numeric person field round-trips exactly, including zero,
- * negatives and fractions (`-0` becomes `0`). The encoder writes finite
- * numbers for numeric fields and booleans for flags. Anything else is treated
- * as unset. Person ids are reassigned in order (`adult-1`, `dependent-1`, …),
- * and the format omits `label` and `extras`.
+ * negatives and fractions (`-0` becomes `0`). Drafts from JSON or forms can
+ * carry numeric strings. The encoder reads them with the V1 adapter's parsers,
+ * `toAmount` for ages and amounts and `toTippedOccupationCode` for occupation
+ * codes, so `'50000'` is written as `e50000` and reads back as a number. Flags
+ * are written only for booleans. Anything else is treated as unset. Person ids are
+ * reassigned in order (`adult-1`, `dependent-1`, …), and the format omits
+ * `label` and `extras`.
  *
  * The `childcare=3000` parameter carries annual household childcare costs,
  * including 0. Other household fields follow the 0.1 rules. The encoder omits
@@ -78,7 +82,8 @@ import type {
  *     values outside the types: 0.1 wrote a string age or amount as is, so a
  *     string can spell a token that 0.1 ignored and this version reads.
  *     `ssiAmount: 'e5'` became `se5`, which now reads as self-employment income,
- *     and `age: '30:-D'` now also reads as `isDisabled: false`.
+ *     and `age: '30:-D'` now also reads as `isDisabled: false`. Version 0.5.2
+ *     also wrote an SSI amount of 0 and `childcare`, which read the same here.
  *   - A 0.1 decoder reads the first letter of each token and ignores every
  *     token added since: none starts with a flag letter, and in `se`, `ss`
  *     and `div` a letter, not a number, follows the amount key. So 0.1 still
@@ -134,7 +139,16 @@ const KEYS_LONGEST_FIRST: TokenKey[] = [
 ].sort((a, b) => b.key.length - a.key.length);
 
 function formatNumber(value: unknown): string | null {
-  return typeof value === 'number' && Number.isFinite(value) ? String(value) : null;
+  const amount = toAmount(value);
+  return amount === undefined ? null : String(amount);
+}
+
+/**
+ * `toAmount` would read a stray string such as '0x65' as 101, a listed code
+ * that claims the tip deduction, so strings follow the V1 adapter's parser.
+ */
+function formatOccupationCode(value: unknown): string | null {
+  return formatNumber(typeof value === 'string' ? toTippedOccupationCode(value) : value);
 }
 
 function parseNumber(raw: string): number | null {
@@ -148,7 +162,10 @@ function serializePerson(person: USPersonDraft): string {
     formatNumber(person.age) ?? '',
   ];
   for (const [field, key] of NUMBER_ENTRIES) {
-    const value = formatNumber(person[field]);
+    const value =
+      field === 'tippedOccupationCode'
+        ? formatOccupationCode(person[field])
+        : formatNumber(person[field]);
     if (value !== null) {
       segments.push(`${key}${value}`);
     }
