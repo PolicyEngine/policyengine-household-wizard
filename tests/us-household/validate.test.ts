@@ -177,3 +177,48 @@ describe('validate', () => {
     expect(validate(draft, { requireAges: false }).ok).toBe(true);
   });
 });
+
+describe.each([
+  ['socialSecurityIncome', 'Social Security'],
+  ['ssdiAmount', 'SSDI'],
+] as const)('%s', (field, label) => {
+  it.each([-5000, '-5000', -0.01])('rejects %j', (amount) => {
+    const draft = completeMarried();
+    Object.assign(draft.people[0], { age: 67, [field]: amount });
+    expect(validate(draft)).toEqual({
+      ok: false,
+      issues: [{
+        code: `person.${field}.negative`,
+        path: `people[0].${field}`,
+        message: `${label} for adult 1 cannot be negative.`,
+      }],
+    });
+  });
+
+  it.each([0, 5000, undefined])('accepts %j', (amount) => {
+    const draft = completeMarried();
+    draft.people[0][field] = amount;
+    expect(validate(draft).ok).toBe(true);
+  });
+});
+
+it.each([[0, 'adult 1'], [2, 'dependent 1']] as const)(
+  'reports both negative benefits at people[%i] for %s',
+  (index, label) => {
+    const draft = addPerson(completeMarried(), 'dependent', { age: 10 });
+    draft.people[index].socialSecurityIncome = -5000;
+    draft.people[index].ssdiAmount = -5000;
+    expect(validate(draft).issues).toEqual([
+      {
+        code: 'person.socialSecurityIncome.negative',
+        path: `people[${index}].socialSecurityIncome`,
+        message: `Social Security for ${label} cannot be negative.`,
+      },
+      {
+        code: 'person.ssdiAmount.negative',
+        path: `people[${index}].ssdiAmount`,
+        message: `SSDI for ${label} cannot be negative.`,
+      },
+    ]);
+  },
+);

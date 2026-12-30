@@ -153,6 +153,20 @@ export function validate(
       });
     }
 
+    for (const [field, fieldLabel] of [
+      ['socialSecurityIncome', 'Social Security'],
+      ['ssdiAmount', 'SSDI'],
+    ] as const) {
+      const amount = toAmount(person[field]);
+      if (amount !== undefined && amount < 0) {
+        issues.push({
+          code: `person.${field}.negative`,
+          path: `people[${index}].${field}`,
+          message: `${fieldLabel} for ${label} cannot be negative.`,
+        });
+      }
+    }
+
     const tips = toAmount(person.tipIncome);
     if (tips !== undefined && tips < 0) {
       issues.push({
