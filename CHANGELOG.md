@@ -1,3 +1,10 @@
+## [0.6.1] - 2026-12-30
+
+### Fixed
+
+- The US household form now rejects negative Social Security and SSDI amounts, including those entered through shared links.
+
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
