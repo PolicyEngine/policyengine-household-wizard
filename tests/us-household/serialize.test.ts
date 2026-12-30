@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addPerson, createBlankDraft } from '@/us-household/draft';
 import { NUMBER_KEYS, deserializeDraft, serializeDraft } from '@/us-household/serialize';
+import { validate } from '@/us-household/validate';
 import type { USHouseholdDraft, USPersonDraft } from '@/us-household/types';
 import {
   deserializeDraft as deserializeDraft010,
@@ -386,4 +387,14 @@ describe('links written by 0.1.0', () => {
       ssdiAmount: 5e-7,
     });
   });
+});
+
+it.each([
+  ['ss-5000', 'socialSecurityIncome'],
+  ['d-5000', 'ssdiAmount'],
+])('rejects a shared link containing %s after decoding', (token, field) => {
+  const draft = deserializeDraft(`state=CA&marital=single&year=2026&p=adult:67:${token}`);
+  const result = validate(draft);
+  expect(result.ok).toBe(false);
+  expect(result.issues).toContainEqual(expect.objectContaining({ code: `person.${field}.negative` }));
 });

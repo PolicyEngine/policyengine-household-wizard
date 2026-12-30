@@ -670,11 +670,17 @@ describe('toV1HouseholdPayload invariants', () => {
     );
   });
 
-  it('flags in validate() exactly the negative expenses and tips', () => {
+  it('flags in validate() exactly the negative expenses, wages, tips and Social Security amounts', () => {
     fc.assert(
       fc.property(draftArb, (draft) => {
         const expected = draft.people.flatMap((person, index) =>
-          [...EXPENSE_FIELDS, 'employmentIncome' as const, 'tipIncome' as const].flatMap((field) => {
+          [
+            ...EXPENSE_FIELDS,
+            'employmentIncome' as const,
+            'socialSecurityIncome' as const,
+            'ssdiAmount' as const,
+            'tipIncome' as const,
+          ].flatMap((field) => {
             const amount = amountOf(person[field]);
             return amount !== undefined && amount < 0 ? [`people[${index}].${field}`] : [];
           }),
@@ -722,4 +728,38 @@ describe('toV1HouseholdPayload invariants', () => {
       }),
     );
   });
+});
+
+it('sends no negative retirement or disability amounts when validation passes', () => {
+  const benefit = fc.option(
+    fc.integer({ min: -500_000, max: 500_000 }).map((cents) => cents / 100),
+    { nil: undefined },
+  );
+  const benefits = fc.record({ socialSecurityIncome: benefit, ssdiAmount: benefit });
+  fc.assert(
+    fc.property(
+      benefits,
+      fc.array(benefits, { maxLength: 3 }),
+      optionsArb,
+      (adult, dependents, options) => {
+        let draft = createBlankDraft(2026);
+        draft.state = 'CA';
+        draft.maritalStatus = 'single';
+        draft = addPerson(draft, 'adult', { age: 67, ...adult });
+        for (const dependent of dependents) {
+          draft = addPerson(draft, 'dependent', { age: 10, ...dependent });
+        }
+        if (!validate(draft).ok) return;
+
+        for (const { record } of personVariables(draft, options)) {
+          for (const key of ['social_security_retirement', 'social_security_disability']) {
+            for (const amount of Object.values(record[key] ?? {})) {
+              expect(amount).toBeGreaterThanOrEqual(0);
+            }
+          }
+        }
+      },
+    ),
+    { seed: 17 },
+  );
 });
