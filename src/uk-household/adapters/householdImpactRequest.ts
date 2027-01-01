@@ -1,6 +1,6 @@
 import { asksEducation } from '../children';
-import { isRenting } from '../codes';
-import { UK_DEFAULT_SPENDING, regionalRent } from '../defaults';
+import { inBusFareCapArea, isRenting } from '../codes';
+import { UK_DEFAULT_CARE_HOURS, UK_DEFAULT_SPENDING, regionalRent } from '../defaults';
 import {
   atStatePensionAge,
   statePensionEntered,
@@ -31,6 +31,7 @@ export interface HouseholdImpactHousehold {
   partner_employment_income: number;
   children: HouseholdImpactChild[];
   region: string;
+  local_authority?: string;
   claims_universal_credit: boolean;
   tenure: string;
   monthly_rent: number;
@@ -49,6 +50,13 @@ export interface HouseholdImpactHousehold {
   salary_year: number;
   state_pension?: number;
   partner_state_pension?: number;
+  is_carer?: boolean;
+  care_hours_per_week?: number;
+  bus_fare_spending?: number;
+  cash_isa_subscriptions?: number;
+  higher_stake_machine_losses?: number;
+  self_employment_receipts?: number;
+  self_employment_expenses?: number;
 }
 
 /** The slower parts of a calculation, asked for apart from the headline. */
@@ -116,6 +124,13 @@ export function toHouseholdImpactRequest(
       : { age: child.age as number },
   );
   const renting = isRenting(draft.tenure);
+  const fares = draft.spending.busFares ?? 0;
+  const losses = draft.spending.higherStakeMachineLosses ?? 0;
+  const isa = head.cashIsaSubscriptions ?? 0;
+  const receipts = head.selfEmploymentReceipts ?? 0;
+  const expenses = head.selfEmploymentExpenses ?? 0;
+  const hours = head.careHoursPerWeek;
+  const careHours = typeof hours === 'number' && Number.isFinite(hours) ? hours : UK_DEFAULT_CARE_HOURS;
   return {
     year,
     policies: [...policies],
@@ -127,6 +142,7 @@ export function toHouseholdImpactRequest(
       partner_employment_income: hasPartner ? partner.employmentIncome : 0,
       children,
       region: draft.region as string,
+      ...(draft.localAuthority ? { local_authority: draft.localAuthority } : {}),
       claims_universal_credit: Boolean(draft.claimsUniversalCredit),
       tenure: draft.tenure as string,
       monthly_rent: renting ? monthlyRentFor(draft) : 0,
@@ -151,6 +167,11 @@ export function toHouseholdImpactRequest(
       atStatePensionAge(partner.age, year, statePension)
         ? { partner_state_pension: partner.statePension }
         : {}),
+      ...(head.isCarer ? { is_carer: true, care_hours_per_week: careHours } : {}),
+      ...(fares > 0 && inBusFareCapArea(draft.region) ? { bus_fare_spending: fares } : {}),
+      ...(isa > 0 ? { cash_isa_subscriptions: isa } : {}),
+      ...(losses > 0 ? { higher_stake_machine_losses: losses } : {}),
+      ...(receipts || expenses ? { self_employment_receipts: receipts, self_employment_expenses: expenses } : {}),
     },
     include: [...include],
   };

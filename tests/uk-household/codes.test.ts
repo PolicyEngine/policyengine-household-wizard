@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { UK_CHILD_AGE_MESSAGE, UK_OLDEST_CHILD_AGE, UK_YOUNG_PERSON_AGE, asksEducation } from '@/uk-household/children';
 import {
   UK_COUNCIL_TAX_BANDS,
+  UK_LOCAL_AUTHORITIES,
+  isUKLocalAuthority,
+  inBusFareCapArea,
   UK_REGIONS,
   UK_RENTING_TENURES,
   UK_STUDENT_LOAN_PLANS,
@@ -24,7 +27,7 @@ import {
   regionalRent,
   regionalRentMonth,
 } from '@/uk-household/defaults';
-import { BANDS, PLANS, REGIONS, TENURES } from './reference/householdImpactApi';
+import { API, BANDS, PLANS, REGIONS, TENURES } from './reference/householdImpactApi';
 import { CHILD_AGE_MESSAGE, DEFAULT_SPENDING, REGIONAL_RENT, SALARY_YEAR } from './reference/dashboardRequest';
 
 const PROTOTYPE_KEYS = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf'];
@@ -111,4 +114,15 @@ describe('children', () => {
     expect(asksEducation(null)).toBe(false);
     expect(asksEducation(undefined)).toBe(false);
   });
+});
+
+it('dashboard answers use exactly the API council keys and only English regions outside London', () => {
+  expect(UK_LOCAL_AUTHORITIES).toEqual(API.choices.local_authorities);
+  expect(UK_LOCAL_AUTHORITIES.every(isUKLocalAuthority)).toBe(true);
+  for (const key of [...PROTOTYPE_KEYS, 'Manchester', null, '']) expect(isUKLocalAuthority(key)).toBe(false);
+  expect(UK_REGIONS.map(r => r.code).filter(inBusFareCapArea)).toEqual([
+    'NORTH_EAST', 'NORTH_WEST', 'YORKSHIRE', 'EAST_MIDLANDS', 'WEST_MIDLANDS',
+    'EAST_OF_ENGLAND', 'SOUTH_EAST', 'SOUTH_WEST',
+  ]);
+  expect(inBusFareCapArea(null)).toBe(false);
 });

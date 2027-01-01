@@ -2,16 +2,25 @@
 /**
  * The Autumn Budget 2026 dashboard's form answers for a draft, so the parity
  * tests can feed a draft to the dashboard's own request builder
- * (dashboardRequest.ts). The keys are the answers its HouseholdCalculator.jsx
- * held at cc15d50e, the ones that builder reads. This is not code from that
- * commit: it was written for these tests, and is the same function as
- * `answersFromDraft` in the dashboard's src/utils/householdDraft.js (added by
- * PolicyEngine/uk-autumn-budget-dashboard-2026#172, whose tests check it
- * against the form's answers both ways). The form takes salaries for 2026
- * only, so drafts compared this way have `salaryYear` 2026.
+ * (dashboardRequest.ts) at 79e2445. The form uses 2026 salaries and council
+ * names. The generated cases use the three entries below from localAuthorities.json.
  */
+const councilNames = new Map([
+  ["MANCHESTER", "Manchester"],
+  ["CAMDEN", "Camden"],
+  ["GLASGOW_CITY", "Glasgow City"],
+]);
+
 export function answersFromDraft(draft) {
   return {
+    council: councilNames.get(draft.localAuthority) ?? null,
+    is_carer: draft.head.isCarer,
+    care_hours_per_week: draft.head.careHoursPerWeek,
+    cash_isa_payments_per_year: draft.head.cashIsaSubscriptions,
+    self_employment_receipts_per_year: draft.head.selfEmploymentReceipts,
+    self_employment_expenses_per_year: draft.head.selfEmploymentExpenses,
+    bus_fare_spending_per_year: draft.spending.busFares,
+    higher_stake_machine_losses_per_year: draft.spending.higherStakeMachineLosses,
     current_age: draft.head.age,
     current_salary: draft.head.employmentIncome,
     region: draft.region,

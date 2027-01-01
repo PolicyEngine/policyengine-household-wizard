@@ -59,6 +59,8 @@ describe('createBlankDraft', () => {
       dividendIncome: 0,
       savingsInterestIncome: 0,
       propertyIncome: 0,
+      isCarer: false, careHoursPerWeek: 35, cashIsaSubscriptions: 0,
+      selfEmploymentReceipts: 0, selfEmploymentExpenses: 0,
     });
     expect(draft.partner).toEqual({ age: null, employmentIncome: 0, privatePensionIncome: 0, statePension: null });
     expect(createBlankDraft(2028).salaryYear).toBe(2028);
@@ -137,4 +139,22 @@ describe('setChildCount', () => {
     );
     expect(setChildCount(createTypicalDraft(), 2, 9).children).toEqual([{ age: 9 }, { age: 9 }]);
   });
+});
+
+it('dashboard answers have consistent defaults and survive cloning and updates', () => {
+  for (const draft of [createBlankDraft(), createTypicalDraft()]) {
+    expect(draft).toMatchObject({
+      localAuthority: null,
+      head: { isCarer: false, careHoursPerWeek: 35, cashIsaSubscriptions: 0,
+        selfEmploymentReceipts: 0, selfEmploymentExpenses: 0 },
+      spending: { busFares: 0, higherStakeMachineLosses: 0 },
+    });
+    draft.localAuthority = 'MANCHESTER';
+    draft.spending.busFares = 240;
+    const copy = updateHead(cloneDraft(draft), { isCarer: true, careHoursPerWeek: 40 });
+    expect(addChild(copy)).toMatchObject({
+      localAuthority: 'MANCHESTER', head: { isCarer: true, careHoursPerWeek: 40 }, spending: { busFares: 240 },
+    });
+    expect(draft.head.isCarer).toBe(false);
+  }
 });

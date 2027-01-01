@@ -45,3 +45,10 @@ describe('uk-household exports', () => {
     expect(root).not.toHaveProperty('UK_REGIONS');
   });
 });
+
+it('dashboard answers expose council and bus helpers and the care default', () => {
+  expect(uk.UK_DEFAULT_CARE_HOURS).toBe(35);
+  expect(uk.UK_LOCAL_AUTHORITIES).toContain('MANCHESTER');
+  expect(uk.isUKLocalAuthority('MANCHESTER')).toBe(true);
+  expect(uk.inBusFareCapArea('NORTH_WEST')).toBe(true);
+});

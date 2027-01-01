@@ -1,4 +1,5 @@
-import { isUKCouncilTaxBand, isUKRegion, isUKStudentLoanPlan, isUKTenure } from './codes';
+import { isUKCouncilTaxBand, isUKLocalAuthority, isUKRegion, isUKStudentLoanPlan, isUKTenure } from './codes';
+import { UK_DEFAULT_CARE_HOURS } from './defaults';
 import { createBlankDraft } from './draft';
 import type { UKAdultDraft, UKChildDraft, UKHeadDraft, UKHouseholdDraft } from './types';
 
@@ -17,13 +18,16 @@ import type { UKAdultDraft, UKChildDraft, UKHeadDraft, UKHouseholdDraft } from '
  *   colon-separated tokens, each a letter and a number: `e` employment
  *   income, `p` private pension, `s` State Pension (left out for the full
  *   rate), and for `you` only `x` salary sacrifice, `d` dividends, `i` savings
- *   interest, `r` property income and `l` the student loan plan (a code).
+ *   interest, `r` property income, `a` cash ISA subscriptions, `t` turnover,
+ *   `b` allowable business expenses and `l` the student loan plan (a code).
  *   Amounts of 0 and a plan of `NONE` are left out. `partner` is written
  *   whenever it holds answers, with or without a partner (`hp=1`).
  * - `c`: each child's age (empty when unanswered), comma-separated, with `y`
  *   or `n` after it once their education is answered.
  * - `petrol`, `diesel`, `cc` (childcare a month): left out when 0; `elec`:
  *   left out for the default (`null`).
+ * - `la` is a local authority key, `carer=1` means unpaid care and `hours`
+ *   is weekly care other than 35. `bus` and `machines` are annual amounts.
  *
  * `extras` are not written, nor is an age, year or amount that is not a
  * finite number: it comes back blank, and the salary year as the default
@@ -48,6 +52,9 @@ const HEAD_TOKENS: Array<[NumberKey<UKHeadDraft>, string]> = [
   ['dividendIncome', 'd'],
   ['savingsInterestIncome', 'i'],
   ['propertyIncome', 'r'],
+  ['cashIsaSubscriptions', 'a'],
+  ['selfEmploymentReceipts', 't'],
+  ['selfEmploymentExpenses', 'b'],
 ];
 
 const PLAN_TOKEN = 'l';
@@ -125,6 +132,10 @@ export function serializeDraft(draft: UKHouseholdDraft): string {
   const params = new URLSearchParams();
   if (isFiniteNumber(draft.salaryYear)) params.set('sy', String(draft.salaryYear));
   if (draft.region) params.set('region', draft.region);
+  if (draft.localAuthority) params.set('la', draft.localAuthority);
+  if (draft.head.isCarer) params.set('carer', '1');
+  const hours = draft.head.careHoursPerWeek;
+  if (isFiniteNumber(hours) && hours !== UK_DEFAULT_CARE_HOURS) params.set('hours', String(hours));
   if (draft.tenure) params.set('tenure', draft.tenure);
   if (isFiniteNumber(draft.monthlyRent)) params.set('rent', String(draft.monthlyRent));
   if (draft.councilTaxBand) params.set('band', draft.councilTaxBand);
@@ -141,7 +152,11 @@ export function serializeDraft(draft: UKHouseholdDraft): string {
   }
   if (draft.children.length > 0) params.set('c', Array.from(draft.children, writeChild).join(','));
 
-  const { petrol, diesel, electricity } = draft.spending;
+  const { petrol, diesel, electricity, busFares, higherStakeMachineLosses } = draft.spending;
+  if (isFiniteNumber(busFares) && busFares !== 0) params.set('bus', String(busFares));
+  if (isFiniteNumber(higherStakeMachineLosses) && higherStakeMachineLosses !== 0) {
+    params.set('machines', String(higherStakeMachineLosses));
+  }
   if (isFiniteNumber(petrol) && petrol !== 0) params.set('petrol', String(petrol));
   if (isFiniteNumber(diesel) && diesel !== 0) params.set('diesel', String(diesel));
   if (isFiniteNumber(electricity)) params.set('elec', String(electricity));
@@ -163,6 +178,10 @@ export function deserializeDraft(query: string | URLSearchParams): UKHouseholdDr
   if (salaryYear !== undefined) draft.salaryYear = salaryYear;
   const region = params.get('region');
   draft.region = isUKRegion(region) ? region : null;
+  const authority = params.get('la');
+  draft.localAuthority = isUKLocalAuthority(authority) ? authority : null;
+  draft.head.isCarer = params.get('carer') === '1';
+  draft.head.careHoursPerWeek = number('hours') ?? UK_DEFAULT_CARE_HOURS;
   const tenure = params.get('tenure');
   draft.tenure = isUKTenure(tenure) ? tenure : null;
   draft.monthlyRent = number('rent') ?? null;
@@ -180,6 +199,8 @@ export function deserializeDraft(query: string | URLSearchParams): UKHouseholdDr
   if (children !== null) draft.children = children.split(',').map(readChild);
 
   draft.spending = {
+    busFares: number('bus') ?? 0,
+    higherStakeMachineLosses: number('machines') ?? 0,
     petrol: number('petrol') ?? 0,
     diesel: number('diesel') ?? 0,
     electricity: number('elec') ?? null,

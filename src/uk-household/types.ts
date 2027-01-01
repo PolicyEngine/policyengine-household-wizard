@@ -71,6 +71,12 @@ export interface UKAdultDraft {
  * leaves it out, so the API's default, `NONE`, applies).
  */
 export interface UKHeadDraft extends UKAdultDraft {
+  isCarer?: boolean;
+  /** Weekly unpaid care. Unanswered means 35 hours for a carer. */
+  careHoursPerWeek?: number | null;
+  cashIsaSubscriptions?: number | null;
+  selfEmploymentReceipts?: number | null;
+  selfEmploymentExpenses?: number | null;
   studentLoanPlan: UKStudentLoanPlan;
   /** Pension contributions made by salary sacrifice. */
   salarySacrificePensionContributions: number;
@@ -99,6 +105,8 @@ export interface UKChildDraft {
 
 /** Household spending, pounds a year. */
 export interface UKHouseholdSpending {
+  busFares?: number | null;
+  higherStakeMachineLosses?: number | null;
   petrol: number;
   diesel: number;
   /**
@@ -118,6 +126,8 @@ export interface UKHouseholdSpending {
  * so `validate()` and the adapters take it as an option.
  */
 export interface UKHouseholdDraft {
+  /** API key, e.g. MANCHESTER. The app selects the region separately. */
+  localAuthority?: string | null;
   /**
    * The year `employmentIncome` amounts are entered for. The household
    * impact API grows them to the policy year with the OBR average earnings

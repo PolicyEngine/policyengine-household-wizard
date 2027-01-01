@@ -126,8 +126,24 @@ describe('the household impact API mirror', () => {
     expect(choices.policy_years).toEqual([2026, 2027, 2028, 2029, 2030, 2031]);
     expect(choices.salary_year).toBe(2026);
     expect(choices.oldest_child_age).toBe(19);
-    expect(choices.measure_ids).toHaveLength(9);
+    expect(choices.measure_ids).toHaveLength(11);
     expect(choices.brmas.length).toBeGreaterThan(100);
     expect(choices.local_authorities.length).toBeGreaterThan(300);
   });
+});
+
+it('dashboard answers are accepted together and checked against captured API limits', () => {
+  expect(API.source.commit).toBe(households.extended_source_commit);
+  const name = 'Manchester with all eight answers';
+  expect(API.cases.find(c => c.fixture === name)?.accepted).toBe(true);
+  expect(apiRefusals(REQUESTS[name])).toEqual([]);
+  const properties = API.schema.$defs!.HouseholdAnswersRequest.properties!;
+  expect(properties.is_carer.default).toBe(false);
+  expect(properties.care_hours_per_week.default).toBe(35);
+  for (const [field, maximum] of Object.entries({
+    bus_fare_spending: 100_000, higher_stake_machine_losses: 100_000, cash_isa_subscriptions: 20_000,
+    self_employment_receipts: 10_000_000, self_employment_expenses: 10_000_000, care_hours_per_week: 168,
+  })) {
+    expect(properties[field]).toMatchObject({ minimum: 0, maximum });
+  }
 });

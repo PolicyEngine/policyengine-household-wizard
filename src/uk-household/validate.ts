@@ -1,5 +1,5 @@
 import { UK_CHILD_AGE_MESSAGE, UK_OLDEST_CHILD_AGE } from './children';
-import { isRenting, isUKCouncilTaxBand, isUKRegion, isUKStudentLoanPlan, isUKTenure } from './codes';
+import { inBusFareCapArea, isRenting, isUKCouncilTaxBand, isUKLocalAuthority, isUKRegion, isUKStudentLoanPlan, isUKTenure } from './codes';
 import { atStatePensionAge, statePensionEntered, type UKStatePensionTable } from './statePension';
 import type { UKChildDraft, UKHouseholdDraft, ValidationIssue, ValidationResult } from './types';
 
@@ -16,7 +16,9 @@ export const UK_HOUSEHOLD_LIMITS = {
   maxAmount: 10_000_000,
   maxMonthlyRent: 100_000,
   maxMonthlyChildcare: 10_000,
-  /** Petrol, diesel and electricity. */
+  maxCareHoursPerWeek: 168,
+  maxCashIsaSubscriptions: 20_000,
+  /** Annual spending, including fares and machine losses. */
   maxSpending: 100_000,
   maxStatePension: 100_000,
 } as const;
@@ -82,6 +84,7 @@ export function validate(draft: UKHouseholdDraft, options: UKValidateOptions): V
     else if (!known(value)) add(`${path}.invalid`, path, `Unknown ${label.toLowerCase()} "${String(value)}".`);
   };
   choice('region', 'Region', draft.region, isUKRegion);
+  if (draft.localAuthority != null) choice('localAuthority', 'Local authority', draft.localAuthority, isUKLocalAuthority);
   choice('tenure', 'Housing', draft.tenure, isUKTenure);
   choice('councilTaxBand', 'Council Tax band', draft.councilTaxBand, isUKCouncilTaxBand);
   if (typeof draft.claimsUniversalCredit !== 'boolean') {
@@ -110,6 +113,18 @@ export function validate(draft: UKHouseholdDraft, options: UKValidateOptions): V
   };
 
   const { head, partner } = draft;
+  if (head.isCarer !== undefined && typeof head.isCarer !== 'boolean') {
+    add('head.isCarer.invalid', 'head.isCarer', 'Choose whether you provide unpaid care.');
+  } else if (head.isCarer && head.careHoursPerWeek != null) {
+    const hours = head.careHoursPerWeek;
+    if (!isFiniteNumber(hours) || hours < 0 || hours > limits.maxCareHoursPerWeek) {
+      add('head.careHoursPerWeek.outOfRange', 'head.careHoursPerWeek',
+        `Enter between 0 and ${limits.maxCareHoursPerWeek} hours of care a week.`);
+    }
+  }
+  amount('head.cashIsaSubscriptions', 'Cash ISA payments', head.cashIsaSubscriptions, limits.maxCashIsaSubscriptions, { optional: true });
+  amount('head.selfEmploymentReceipts', 'Self-employment receipts', head.selfEmploymentReceipts, limits.maxAmount, { optional: true });
+  amount('head.selfEmploymentExpenses', 'Self-employment expenses', head.selfEmploymentExpenses, limits.maxAmount, { optional: true });
   age('head.age', 'Your age', head.age);
   amount('head.employmentIncome', 'Your salary', head.employmentIncome, limits.maxAmount);
   amount('head.privatePensionIncome', 'Your private pension', head.privatePensionIncome, limits.maxAmount, {
@@ -175,6 +190,11 @@ export function validate(draft: UKHouseholdDraft, options: UKValidateOptions): V
   }
   amount('spending.petrol', 'Petrol spending', draft.spending?.petrol, limits.maxSpending);
   amount('spending.diesel', 'Diesel spending', draft.spending?.diesel, limits.maxSpending);
+  if (inBusFareCapArea(draft.region)) {
+    amount('spending.busFares', 'Bus fares', draft.spending?.busFares, limits.maxSpending, { optional: true });
+  }
+  amount('spending.higherStakeMachineLosses', 'Higher-stake machine losses',
+    draft.spending?.higherStakeMachineLosses, limits.maxSpending, { optional: true });
   amount('spending.electricity', 'Electricity spending', draft.spending?.electricity, limits.maxSpending, {
     optional: true,
   });
