@@ -1,15 +1,17 @@
 // @ts-nocheck
 /**
- * A verbatim copy of the Autumn Budget 2026 dashboard's request builder
+ * The Autumn Budget 2026 dashboard's request builder
  * (PolicyEngine/uk-autumn-budget-dashboard-2026 at
- * cc15d50e9c01520e7d77dc5a70b17f3fc258f9b6: buildHouseholdRequest and its
+ * 79e2445dc7d925f6fe92c5cc8327eef677450e5b: buildHouseholdRequest and its
  * helpers from src/utils/householdImpactApi.js, the defaults it reads from
- * src/utils/householdDefaults.js, and src/uk_budget_data/state_pension.json),
- * before that dashboard took its household model from this package. The
- * parity tests check `toHouseholdImpactRequest` against it. Only the imports
- * are changed (inlined); do not edit it to match the package.
+ * src/utils/householdDefaults.js, and the pension ages in src/uk_budget_data/state_pension.json),
+ * with imports inlined and src/utils/localAuthorities.js limited to the
+ * three councils used by the form generator.
  */
 
+// Only age enters buildHouseholdRequest. Ages are identical at both pins.
+// Keep the full rates from cc15d50e for the separate statePensionFor tests.
+// The dashboard revised its 2028–31 full rates after that snapshot.
 const statePensionTable = {
   years: {
     "2026": { state_pension_age: 66, full_new_state_pension: 12547.6 },
@@ -103,6 +105,16 @@ export function childrenForRequest(inputs) {
 }
 
 const RENTING = new Set(["RENT_PRIVATELY", "RENT_FROM_COUNCIL", "RENT_FROM_HA"]);
+const BY_NAME = new Map([
+  ["Manchester", { key: "MANCHESTER" }],
+  ["Camden", { key: "CAMDEN" }],
+  ["Glasgow City", { key: "GLASGOW_CITY" }],
+]);
+const localAuthorityKey = (name) => BY_NAME.get(name)?.key ?? null;
+const OUTSIDE_BUS_FARE_CAP = new Set(["LONDON", "WALES", "SCOTLAND", "NORTHERN_IRELAND"]);
+export const inBusFareCapArea = (region) => Boolean(region) && !OUTSIDE_BUS_FARE_CAP.has(region);
+export const busFares = (inputs) =>
+  inBusFareCapArea(inputs.region) && Number(inputs.bus_fare_spending_per_year) > 0 ? Number(inputs.bus_fare_spending_per_year) : 0;
 export const isRenting = (tenure) => RENTING.has(tenure);
 
 /**
@@ -114,6 +126,7 @@ export const isRenting = (tenure) => RENTING.has(tenure);
 export function buildHouseholdRequest(inputs, { year, policies, include = HEADLINE_INCLUDE }) {
   const children = childrenForRequest(inputs);
   const renting = isRenting(inputs.tenure);
+  const localAuthority = inputs.council ? localAuthorityKey(inputs.council) : null;
   return {
     year,
     policies: [...policies],
@@ -125,6 +138,7 @@ export function buildHouseholdRequest(inputs, { year, policies, include = HEADLI
       partner_employment_income: inputs.has_partner ? inputs.partner_salary : 0,
       children,
       region: inputs.region,
+      ...(localAuthority ? { local_authority: localAuthority } : {}),
       claims_universal_credit: Boolean(inputs.claims_universal_credit),
       tenure: inputs.tenure,
       // Left as prefilled (null), the region's average private rent
@@ -155,6 +169,18 @@ export function buildHouseholdRequest(inputs, { year, policies, include = HEADLI
       atStatePensionAge(inputs.partner_age, year)
         ? { partner_state_pension: inputs.partner_state_pension_per_year }
         : {}),
+      ...(inputs.is_carer ? { is_carer: true, care_hours_per_week: careHours(inputs) } : {}),
+      ...(busFares(inputs) ? { bus_fare_spending: busFares(inputs) } : {}),
+      ...(inputs.cash_isa_payments_per_year > 0 ? { cash_isa_subscriptions: inputs.cash_isa_payments_per_year } : {}),
+      ...(inputs.higher_stake_machine_losses_per_year > 0
+        ? { higher_stake_machine_losses: inputs.higher_stake_machine_losses_per_year }
+        : {}),
+      ...(selfEmployed(inputs)
+        ? {
+            self_employment_receipts: inputs.self_employment_receipts_per_year || 0,
+            self_employment_expenses: inputs.self_employment_expenses_per_year || 0,
+          }
+        : {}),
     },
     include: [...include],
   };
@@ -165,5 +191,13 @@ export const monthlyRent = (inputs) =>
   typeof inputs.monthly_rent === "number" && Number.isFinite(inputs.monthly_rent)
     ? inputs.monthly_rent
     : regionalRent(inputs.region);
+
+export const careHours = (inputs) =>
+  typeof inputs.care_hours_per_week === "number" && Number.isFinite(inputs.care_hours_per_week)
+    ? inputs.care_hours_per_week
+    : DEFAULT_CARE_HOURS;
+export const selfEmployed = (inputs) =>
+  Boolean(inputs.self_employment_receipts_per_year) || Boolean(inputs.self_employment_expenses_per_year);
+export const DEFAULT_CARE_HOURS = 35;
 
 const statePensionEntered = (value) => typeof value === "number" && Number.isFinite(value);

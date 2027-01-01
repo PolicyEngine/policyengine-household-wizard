@@ -1,5 +1,5 @@
 import { UK_NEW_CHILD_AGE } from './children';
-import { UK_DEFAULT_SALARY, UK_DEFAULT_SPENDING, UK_SALARY_YEAR } from './defaults';
+import { DEFAULT_HEAD_ANSWERS, UK_DEFAULT_SALARY, UK_DEFAULT_SPENDING, UK_SALARY_YEAR } from './defaults';
 import type { UKAdultDraft, UKChildDraft, UKHeadDraft, UKHouseholdDraft } from './types';
 
 /**
@@ -13,7 +13,9 @@ export function createBlankDraft(salaryYear: number = UK_SALARY_YEAR): UKHouseho
   return {
     salaryYear,
     region: null,
+    localAuthority: null,
     head: {
+      ...DEFAULT_HEAD_ANSWERS,
       age: null,
       employmentIncome: 0,
       privatePensionIncome: 0,
@@ -32,7 +34,7 @@ export function createBlankDraft(salaryYear: number = UK_SALARY_YEAR): UKHouseho
     councilTaxBand: null,
     claimsUniversalCredit: null,
     monthlyChildcare: 0,
-    spending: { petrol: 0, diesel: 0, electricity: null },
+    spending: { petrol: 0, diesel: 0, electricity: null, busFares: 0, higherStakeMachineLosses: 0 },
   };
 }
 
@@ -54,7 +56,9 @@ export function createTypicalDraft(salaryYear: number = UK_SALARY_YEAR): UKHouse
   return {
     salaryYear,
     region: 'NORTH_WEST',
+    localAuthority: null,
     head: {
+      ...DEFAULT_HEAD_ANSWERS,
       age: 30,
       employmentIncome: UK_DEFAULT_SALARY,
       privatePensionIncome: 0,
@@ -77,6 +81,8 @@ export function createTypicalDraft(salaryYear: number = UK_SALARY_YEAR): UKHouse
       petrol: UK_DEFAULT_SPENDING.petrol,
       diesel: UK_DEFAULT_SPENDING.diesel,
       electricity: UK_DEFAULT_SPENDING.electricity,
+      busFares: 0,
+      higherStakeMachineLosses: 0,
     },
   };
 }

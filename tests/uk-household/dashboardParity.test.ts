@@ -4,16 +4,16 @@ import { toHouseholdImpactRequest, type HouseholdImpactRequest } from '@/uk-hous
 import { createTypicalDraft, updatePartner } from '@/uk-household/draft';
 import type { UKHouseholdDraft } from '@/uk-household/types';
 import fixtures from '../fixtures/uk/dashboard-households.json' with { type: 'json' };
-import { age, draftArb, includeArb, policiesArb, yearArb } from './arbitraries';
+import { age, dashboardAnswersArb, draftArb, includeArb, policiesArb, yearArb } from './arbitraries';
+import { deserializeDraft, serializeDraft } from '@/uk-household/serialize';
 import { answersFromDraft } from './reference/dashboardAnswers';
 import { buildHouseholdRequest } from './reference/dashboardRequest';
 import { apiRefusals } from './reference/householdImpactApi';
 
 /**
  * A differential test: `toHouseholdImpactRequest` against the Autumn Budget
- * 2026 dashboard's own request builder, copied verbatim into
- * reference/dashboardRequest.ts from before the dashboard took its household
- * model from this package. Both must give the same JSON text, byte for byte,
+ * 2026 dashboard's independent request builder at 79e2445, reproduced in
+ * reference/dashboardRequest.ts. Both must give the same JSON text, byte for byte,
  * because the dashboard keys its caches on that text.
  */
 
@@ -103,4 +103,23 @@ describe('toHouseholdImpactRequest against the dashboard', () => {
     expect(theirs.household.monthly_rent).not.toBe(1406);
     expect(apiRefusals(ours)).toContain('household.region: literal_error');
   });
+});
+
+it('dashboard answers match the pinned builder before and after sharing', () => {
+  fc.assert(
+    fc.property(formDraft, dashboardAnswersArb, yearArb, includeArb, (base, answers, year, include) => {
+      const draft = {
+        ...base, localAuthority: answers.localAuthority,
+        head: { ...base.head, ...answers.head },
+        spending: { ...base.spending, ...answers.spending },
+        partner: { ...base.partner, age: 30 },
+      };
+      const options = { year, include, policies: ['bus_fare_cap_2027'] };
+      const expected = JSON.stringify(dashboard(draft, options));
+      for (const input of [draft, deserializeDraft(serializeDraft(draft))]) {
+        expect(JSON.stringify(toHouseholdImpactRequest(input, options))).toBe(expected);
+      }
+    }),
+    { seed: 20261229, numRuns: 1500 },
+  );
 });

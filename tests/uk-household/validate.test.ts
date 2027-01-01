@@ -191,3 +191,26 @@ describe('validate', () => {
     );
   });
 });
+
+it.each([
+  ['head', 'careHoursPerWeek', 168],
+  ['head', 'cashIsaSubscriptions', 20_000],
+  ['head', 'selfEmploymentReceipts', 10_000_000],
+  ['head', 'selfEmploymentExpenses', 10_000_000],
+  ['spending', 'busFares', 100_000],
+  ['spending', 'higherStakeMachineLosses', 100_000],
+] as const)('dashboard answers bound %s.%s', (group, key, max) => {
+  const draft = updateHead(createTypicalDraft(), { isCarer: true });
+  for (const value of [0, max, -1, NaN, Infinity, -Infinity, max + 0.01]) {
+    Object.assign(draft[group], { [key]: value });
+    expect(validate(draft, { year: 2027 }).issues.map(issue => issue.path))
+      .toEqual(value === 0 || value === max ? [] : [group + '.' + key]);
+  }
+});
+
+it('dashboard answers ignore inactive hours and reject unknown councils and invalid care flags', () => {
+  const draft = updateHead(createTypicalDraft(), { isCarer: false, careHoursPerWeek: Infinity });
+  expect(codes(draft)).toEqual([]);
+  expect(codes({ ...draft, localAuthority: 'Manchester' })).toEqual(['localAuthority.invalid']);
+  expect(codes(updateHead(draft, { isCarer: 'no' as never }))).toEqual(['head.isCarer.invalid']);
+});

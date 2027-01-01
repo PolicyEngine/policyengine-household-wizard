@@ -1,6 +1,7 @@
 {
- "_note": "UK household drafts and the household impact API request each one must give. Each is one of the Autumn Budget 2026 dashboard's example households, its starting answers, or an edge case of its form, as a draft. The request is the body the dashboard's buildHouseholdRequest (src/utils/householdImpactApi.js) gave for the same answers at PolicyEngine/uk-autumn-budget-dashboard-2026@cc15d50e9c01520e7d77dc5a70b17f3fc258f9b6, captured once by running that commit's code, before the dashboard used this package. The same 32 bodies, byte for byte, are in that dashboard's src/test/fixtures/householdRequests.golden.json, added by PolicyEngine/uk-autumn-budget-dashboard-2026#172; dashboardParity.test.ts reproduces each one from the verbatim copy in tests/uk-household/reference/dashboardRequest.ts.",
+ "_note": "Requests captured by running PolicyEngine/uk-autumn-budget-dashboard-2026 src/utils/householdImpactApi.js buildHouseholdRequest. The first 32 retain the original source_commit bodies including historical policy IDs. Manchester and London use WIZARD_DEFAULTS with the indicated changes at extended_source_commit.",
  "source_commit": "cc15d50e9c01520e7d77dc5a70b17f3fc258f9b6",
+ "extended_source_commit": "79e2445dc7d925f6fe92c5cc8327eef677450e5b",
  "fixtures": [
   {
    "name": "defaults",
@@ -12,7 +13,13 @@
    "draft": {
     "salaryYear": 2026,
     "region": "NORTH_WEST",
+    "localAuthority": null,
     "head": {
+     "isCarer": false,
+     "careHoursPerWeek": 35,
+     "cashIsaSubscriptions": 0,
+     "selfEmploymentReceipts": 0,
+     "selfEmploymentExpenses": 0,
      "age": 30,
      "employmentIncome": 34200,
      "privatePensionIncome": 0,
@@ -37,6 +44,8 @@
     "claimsUniversalCredit": true,
     "monthlyChildcare": 0,
     "spending": {
+     "busFares": 0,
+     "higherStakeMachineLosses": 0,
      "petrol": 620,
      "diesel": 340,
      "electricity": 1040
@@ -2449,6 +2458,43 @@
     },
     "include": []
    }
+  },
+  {
+   "name": "Manchester with all eight answers",
+   "year": 2027, "policies": ["bus_fare_cap_2027"], "include": [],
+   "draft": {
+    "salaryYear": 2026, "region": "NORTH_WEST", "localAuthority": "MANCHESTER",
+    "head": {
+     "age": 30, "employmentIncome": 34200, "privatePensionIncome": 0, "statePension": null,
+     "studentLoanPlan": "NONE", "salarySacrificePensionContributions": 0,
+     "dividendIncome": 0, "savingsInterestIncome": 0, "propertyIncome": 0,
+     "isCarer": true, "careHoursPerWeek": 40, "cashIsaSubscriptions": 1200,
+     "selfEmploymentReceipts": 6000, "selfEmploymentExpenses": 900
+    },
+    "hasPartner": false, "partner": {"age":30,"employmentIncome":34200,"privatePensionIncome":0,"statePension":null},
+    "children": [], "tenure": "RENT_PRIVATELY", "monthlyRent": null, "councilTaxBand": "D",
+    "claimsUniversalCredit": true, "monthlyChildcare": 0,
+    "spending": {"petrol":620,"diesel":340,"electricity":1040,"busFares":240,"higherStakeMachineLosses":50}
+   },
+   "request": {"year":2027,"policies":["bus_fare_cap_2027"],"household":{"age":30,"employment_income":34200,"has_partner":false,"partner_age":30,"partner_employment_income":0,"children":[],"region":"NORTH_WEST","local_authority":"MANCHESTER","claims_universal_credit":true,"tenure":"RENT_PRIVATELY","monthly_rent":975,"dividend_income":0,"savings_interest_income":0,"private_pension_income":0,"partner_private_pension_income":0,"property_income":0,"petrol_spending":620,"diesel_spending":340,"electricity_spending":1040,"salary_sacrifice_pension_contributions":0,"student_loan_plan":"NONE","council_tax_band":"D","monthly_childcare":0,"salary_year":2026,"is_carer":true,"care_hours_per_week":40,"bus_fare_spending":240,"cash_isa_subscriptions":1200,"higher_stake_machine_losses":50,"self_employment_receipts":6000,"self_employment_expenses":900},"include":[]}
+  },
+  {
+   "name": "London with unanswered hours and expenses only",
+   "year": 2027, "policies": ["bus_fare_cap_2027"], "include": [],
+   "draft": {
+    "salaryYear": 2026, "region": "LONDON",
+    "head": {
+     "age": 30, "employmentIncome": 34200, "privatePensionIncome": 0, "statePension": null,
+     "studentLoanPlan": "NONE", "salarySacrificePensionContributions": 0,
+     "dividendIncome": 0, "savingsInterestIncome": 0, "propertyIncome": 0,
+     "isCarer": true, "careHoursPerWeek": null, "selfEmploymentExpenses": 900
+    },
+    "hasPartner": false, "partner": {"age":30,"employmentIncome":34200,"privatePensionIncome":0,"statePension":null},
+    "children": [], "tenure": "RENT_PRIVATELY", "monthlyRent": null, "councilTaxBand": "D",
+    "claimsUniversalCredit": true, "monthlyChildcare": 0,
+    "spending": {"petrol":620,"diesel":340,"electricity":1040,"busFares":240}
+   },
+   "request": {"year":2027,"policies":["bus_fare_cap_2027"],"household":{"age":30,"employment_income":34200,"has_partner":false,"partner_age":30,"partner_employment_income":0,"children":[],"region":"LONDON","claims_universal_credit":true,"tenure":"RENT_PRIVATELY","monthly_rent":2338,"dividend_income":0,"savings_interest_income":0,"private_pension_income":0,"partner_private_pension_income":0,"property_income":0,"petrol_spending":620,"diesel_spending":340,"electricity_spending":1040,"salary_sacrifice_pension_contributions":0,"student_loan_plan":"NONE","council_tax_band":"D","monthly_childcare":0,"salary_year":2026,"is_carer":true,"care_hours_per_week":35,"self_employment_receipts":0,"self_employment_expenses":900},"include":[]}
   }
  ]
 }

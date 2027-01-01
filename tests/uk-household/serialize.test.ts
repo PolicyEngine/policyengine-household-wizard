@@ -34,7 +34,7 @@ describe('serializeDraft', () => {
       partner: { ...createBlankDraft().partner, age: 33, employmentIncome: 28000 },
       children: [{ age: 7 }, { age: 17, inEducation: false }],
       monthlyChildcare: 400,
-      spending: { petrol: 620, diesel: 340, electricity: 1040 },
+      spending: { petrol: 620, diesel: 340, electricity: 1040, busFares: 0, higherStakeMachineLosses: 0 },
     });
   });
 
@@ -57,9 +57,10 @@ describe('serializeDraft', () => {
     // gives the same request (householdImpactRequest.test.ts)
     const canonical = (draft: UKHouseholdDraft): UKHouseholdDraft => ({
       ...draft,
-      head: { ...draft.head, privatePensionIncome: draft.head.privatePensionIncome ?? 0 },
+      localAuthority: null,
+      head: { ...createBlankDraft().head, ...draft.head, privatePensionIncome: draft.head.privatePensionIncome ?? 0 },
       partner: { ...draft.partner, privatePensionIncome: draft.partner.privatePensionIncome ?? 0 },
-      spending: { ...draft.spending, electricity: draft.spending.electricity ?? null },
+      spending: { busFares: 0, higherStakeMachineLosses: 0, ...draft.spending, electricity: draft.spending.electricity ?? null },
     });
     let leftOut = 0;
     fc.assert(
@@ -88,7 +89,7 @@ describe('serializeDraft', () => {
     const draft = updateHead(createTypicalDraft(), { privatePensionIncome: undefined });
     const round = deserializeDraft(serializeDraft({ ...draft, spending: { petrol: 1, diesel: 2 } }));
     expect(round.head.privatePensionIncome).toBe(0);
-    expect(round.spending).toEqual({ petrol: 1, diesel: 2, electricity: null });
+    expect(round.spending).toEqual({ petrol: 1, diesel: 2, electricity: null, busFares: 0, higherStakeMachineLosses: 0 });
   });
 
   it('leaves out an age, year or amount that is not a finite number, so it reads back blank', () => {
@@ -112,7 +113,7 @@ describe('serializeDraft', () => {
     expect(round.head.age).toBeNull();
     expect(round.children).toEqual([{ age: null }]);
     expect(round.monthlyChildcare).toBe(0);
-    expect(round.spending).toEqual({ petrol: 0, diesel: 0, electricity: null });
+    expect(round.spending).toEqual({ petrol: 0, diesel: 0, electricity: null, busFares: 0, higherStakeMachineLosses: 0 });
   });
 
   it('writes a child missing from the list as an unanswered one', () => {
@@ -172,4 +173,15 @@ describe('serializeDraft', () => {
       { numRuns: 1000 },
     );
   });
+});
+
+it('dashboard answers retain zero hours and inactive fares while older links omit defaults', () => {
+  const old = 'sy=2026&region=LONDON&you=30';
+  const draft = deserializeDraft(old);
+  expect(serializeDraft(draft)).toBe(old);
+  expect(draft.head.careHoursPerWeek).toBe(35);
+  draft.head.careHoursPerWeek = 0;
+  draft.spending.busFares = 240;
+  expect(deserializeDraft(serializeDraft(draft))).toEqual(draft);
+  expect(deserializeDraft('la=constructor').localAuthority).toBeNull();
 });

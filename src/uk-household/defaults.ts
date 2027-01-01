@@ -1,5 +1,15 @@
 import type { UKRegion } from './types';
 
+export const UK_DEFAULT_CARE_HOURS = 35;
+
+export const DEFAULT_HEAD_ANSWERS = {
+  isCarer: false,
+  careHoursPerWeek: UK_DEFAULT_CARE_HOURS,
+  cashIsaSubscriptions: 0,
+  selfEmploymentReceipts: 0,
+  selfEmploymentExpenses: 0,
+} as const;
+
 /**
  * Typical answers, with their sources, for apps that start every answer at a
  * typical value (the Autumn Budget 2026 dashboard does). `createTypicalDraft()`

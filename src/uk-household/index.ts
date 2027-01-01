@@ -14,6 +14,9 @@ export type {
 
 export {
   UK_COUNCIL_TAX_BANDS,
+  UK_LOCAL_AUTHORITIES,
+  inBusFareCapArea,
+  isUKLocalAuthority,
   UK_REGIONS,
   UK_RENTING_TENURES,
   UK_STUDENT_LOAN_PLANS,
@@ -29,6 +32,7 @@ export {
 
 export {
   UK_AVERAGE_RENT,
+  UK_DEFAULT_CARE_HOURS,
   UK_DEFAULT_SALARY,
   UK_DEFAULT_SALARY_NOTE,
   UK_DEFAULT_SOURCES,

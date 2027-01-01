@@ -343,3 +343,21 @@ describe('toHouseholdImpactRequest', () => {
     }
   });
 });
+
+it('dashboard answers omit inactive care and London fares and pair self-employment amounts', () => {
+  const draft = updateHead(createTypicalDraft(), { careHoursPerWeek: 40, selfEmploymentExpenses: 900 });
+  draft.region = 'LONDON';
+  draft.spending.busFares = 240;
+  const requestFor = () => toHouseholdImpactRequest(draft, { year: 2027, policies: ['bus_fare_cap_2027'] }).household;
+  for (const key of ['is_carer', 'care_hours_per_week', 'bus_fare_spending']) {
+    expect(requestFor()).not.toHaveProperty(key);
+  }
+  expect(requestFor()).toMatchObject({ self_employment_receipts: 0, self_employment_expenses: 900 });
+  draft.head.isCarer = true;
+  draft.head.careHoursPerWeek = undefined;
+  expect(requestFor()).toMatchObject({ is_carer: true, care_hours_per_week: 35 });
+  draft.head.careHoursPerWeek = 0;
+  draft.head.selfEmploymentExpenses = 0;
+  draft.head.selfEmploymentReceipts = 1;
+  expect(requestFor()).toMatchObject({ care_hours_per_week: 0, self_employment_receipts: 1, self_employment_expenses: 0 });
+});

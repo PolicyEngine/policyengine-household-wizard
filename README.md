@@ -13,7 +13,9 @@ The package ships three surfaces:
   state-filtered counties, and adapters to the PolicyEngine API V1 household
   payload.
 - **UK household model** (`policyengine-household-wizard/uk-household`) — the
-  household the UK Autumn Budget 2026 dashboard asks about: a draft type,
+  a draft tested against the UK Autumn Budget 2026 dashboard's request builder,
+  including council, unpaid care, bus fares, cash ISA payments, higher-stake
+  machine losses and self-employment. It includes
   typical answers with their ONS sources, validation against the household
   impact API's bounds, State Pension age by year, URL serialization, and an
   adapter to that API's request. See [`docs/uk-household.md`](docs/uk-household.md).

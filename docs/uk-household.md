@@ -5,10 +5,9 @@ request adapter from `policyengine-household-wizard/uk-household/adapters`
 (the first re-exports the second). The root export stays the US model's,
 because the two share names such as `createBlankDraft` and `validate`.
 
-The model is the one the Autumn Budget 2026 dashboard
-(PolicyEngine/uk-autumn-budget-dashboard-2026) asks its household questions
-with, so every app that shares it describes a UK household the same way. Apps
-own their layout, questions and copy; the package owns what a household is.
+The Autumn Budget 2026 dashboard maintains its own form and request builder.
+We compare requests with PolicyEngine/uk-autumn-budget-dashboard-2026 at
+`79e2445dc7d925f6fe92c5cc8327eef677450e5b`. Apps choose which questions to ask.
 
 ```ts
 import {
@@ -22,7 +21,7 @@ import {
 const draft = updateHead(createTypicalDraft(), { age: 41, employmentIncome: 52000 });
 const result = validate(draft, { year: 2027 });
 if (result.ok) {
-  const body = toHouseholdImpactRequest(draft, { year: 2027, policies: ['road_fuel_vat_cut'] });
+  const body = toHouseholdImpactRequest(draft, { year: 2027, policies: ['bus_fare_cap_2027'] });
   // POST body to the dashboard's /api/household-impact
 }
 const link = `?${serializeDraft(draft)}`;
@@ -47,11 +46,31 @@ without a partner.
 | `monthlyChildcare` | Read only with children. |
 | `spending` | `petrol` and `diesel` a year, and `electricity` (`null` is the average household's). |
 
+The following optional answers work with both draft constructors. Older drafts
+and links use the same defaults. Monetary inputs are finite pounds per year,
+start at zero and include both endpoints of each range.
+
+| Answer | Input and request behaviour | Link key |
+| --- | --- | --- |
+| `localAuthority` | Defaults to `null`. Send a selected API key such as `MANCHESTER` as `local_authority`. Check it with `isUKLocalAuthority` or choose from `UK_LOCAL_AUTHORITIES`. Set the region separately. | `la` |
+| `head.isCarer` | Defaults to false. Only true sends `is_carer` and `care_hours_per_week`. | `carer=1` |
+| `head.careHoursPerWeek` | 0–168 hours of unpaid care per week. Missing or null means 35 (`UK_DEFAULT_CARE_HOURS`). Zero is an explicit answer. | `hours` |
+| `spending.busFares` | £0–£100,000. Check only in England outside London (`inBusFareCapArea`) and send positive `bus_fare_spending` there. | `bus` |
+| `head.cashIsaSubscriptions` | £0–£20,000 of new cash ISA payments. Send positive `cash_isa_subscriptions`. | `you` token `a` |
+| `spending.higherStakeMachineLosses` | £0–£100,000 of net losses. Send positive `higher_stake_machine_losses`. | `machines` |
+| `head.selfEmploymentReceipts` | £0–£10,000,000 of gross receipts. | `you` token `t` |
+| `head.selfEmploymentExpenses` | £0–£10,000,000 of allowable expenses. | `you` token `b` |
+
+When either self-employment amount is nonzero, the request includes both
+`self_employment_receipts` and `self_employment_expenses`, supplying zero for
+the other. Links omit defaults and retain entered hours and fares even when
+inactive. The request ignores inactive values and validation skips them.
+
 A `statePension` of `null` is the full new State Pension; a number, 0
 included, is what the person gets. It is read only from State Pension age in
 the policy year.
 
-`createBlankDraft()` leaves every choice and age unanswered, for forms that
+`createBlankDraft()` leaves required choices and ages unanswered, for forms that
 ask everything. `createTypicalDraft()` is the dashboard's starting answers.
 `cloneDraft`, `updateHead`, `updatePartner`, `addChild`, `removeChild`,
 `updateChild` and `setChildCount` return new drafts and never change the one
@@ -148,13 +167,14 @@ answers as they are, so validate first. It holds, for every draft:
 
 ## How it is tested
 
-`tests/fixtures/uk/dashboard-households.json` holds 32 households: the
-dashboard's starting answers, its eight example households and edge cases of
-its form, each with the request the dashboard's own code built for it at
-commit cc15d50e. Every fixture must give that request byte for byte.
-`tests/uk-household/reference/` keeps a verbatim copy of that code, and
-property tests compare the adapter with it for every draft the dashboard's
-form can hold. Two differences are intended, both on requests the API
+`tests/fixtures/uk/dashboard-households.json` retains 32 requests from
+`cc15d50e`, including historical measure IDs, and adds Manchester and London
+from `79e2445`. Every fixture must give that request byte for byte.
+`tests/uk-household/reference/` keeps the newer builder with imports inlined
+and three example councils. It uses the same pension ages at both revisions.
+The separate full-rate tests retain the earlier amounts, which differ from
+the dashboard in 2028–31. The builder reads only ages. Property tests compare
+generated requests before and after sharing. Two differences are intended, both on requests the API
 refused: a partner age it would refuse is left out without a partner, and a
 region named after an object built-in (`constructor`) takes the UK average
 rent. Other property tests check the invariants above, that every draft
@@ -210,7 +230,7 @@ stops it.
 It then imports `uk_budget_data.api` and replaces only the calculation
 (`household_impact.calculate_household_impact`) with one that counts its
 calls. It starts the app's lifespan as the server does, and posts `app`
-7,878 bodies through Starlette's test client:
+9,966 bodies through Starlette's test client:
 - each field set to each kind of value pydantic converts or refuses
   (number text included, down to underscores and integer text longer than
   4,300 characters, the minus sign counted);
@@ -219,7 +239,7 @@ calls. It starts the app's lifespan as the server does, and posts `app`
 - text holding an unpaired surrogate;
 - the year rules;
 - random combinations of these;
-- the 32 dashboard requests.
+- the 34 dashboard requests.
 
 It records each verdict, its status and the errors in each refusal. An
 accepted body must have reached the calculation exactly once. A refused one
@@ -260,14 +280,14 @@ runs and reads, so a change no case shows still fails the test:
   (`REVIEWED_DASHBOARD_CODE`), and the test fails when one changes, is
   added or no longer runs.
 - `files`: the sha256 of each of the commit's files the API's process
-  loaded as a module or opened through Python: 31 Python modules and
-  `budget_years.json`. The mirror lists them with the commit they were read
+  loaded as a module or opened through Python, including the budget years
+  and forecast. The mirror lists them with the commit they were read
   at (`REVIEWED_DASHBOARD_FILES`). The test fails when one changes, is
   added or is no longer loaded. That covers what runs at import: a patch to
   a library, a function wrapped at import, a module the API loads from
   outside `src/`. An audit hook sees the files opened. It sees `open` and
   `os.open`, which pandas and numpy use, but not a C library that opens a
-  file itself, as h5py's HDF5 does. At 5ee4e23e the API calls no
+  file itself, as h5py's HDF5 does. At 79e2445 the capture calls no
   `h5py.File`; if it ever reads data that way, add those files by hand.
 - `environment`: the interpreter, its flags (`sys.flags`), its `-X` and
   `-W` options, and the platform; each package installed besides the
@@ -275,11 +295,8 @@ runs and reads, so a change no case shows still fails the test:
   in site-packages (each one's path and the hash its `RECORD` gives and the
   capture checks), so a file changed along with its `RECORD` still changes
   it; the entry points of the dashboard's own install, whose files name the
-  export's path and are otherwise not recorded; the sha256 of uv's shim
-  (`_virtualenv.py` and its `.pth`), which uv writes, so a capture whose
-  venv was made by a uv that writes another shim fails the test, naming
-  `_virtualenv.py` (the reviewed venv is uv 0.11.7's; 0.12.13 writes
-  another shim); and
+  export's path and are otherwise not recorded, the sha256 of any uv shim
+  (none with uv 0.13.9 on Linux with CPython 3.13.18), and
   that of the commit's `.python-version`, `pyproject.toml` and `uv.lock`,
   which decide the rest.
   The mirror lists them with the commit they were read at
@@ -307,6 +324,5 @@ trusted, and its version and flags are recorded.
 When the dashboard's API changes, rerun the capture (its docstring has the
 command), then update `UK_HOUSEHOLD_LIMITS`, `UK_POLICY_YEARS` and the
 adapter together; the tests say what no longer matches. Add fixtures captured
-from the dashboard's code for a new field. Leave
-`reference/dashboardRequest.ts` as it is: it records what the dashboard sent
-before it used this package.
+from the dashboard's code for a new field. Refresh the independent builder
+in `reference/dashboardRequest.ts` from the same dashboard commit.

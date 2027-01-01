@@ -43,6 +43,19 @@ export const tenureArb = fc.option(fc.constantFrom(...UK_TENURES), { nil: null }
 export const bandArb = fc.option(fc.constantFrom(...UK_COUNCIL_TAX_BANDS), { nil: null });
 export const planArb = fc.constantFrom(...UK_STUDENT_LOAN_PLANS);
 
+const answer = (max: number) => fc.oneof(fc.constantFrom(undefined, null, 0, max), amount(max));
+export const dashboardAnswersArb = fc.record({
+  localAuthority: fc.constantFrom(undefined, null, 'MANCHESTER', 'CAMDEN', 'GLASGOW_CITY'),
+  head: fc.record({
+    isCarer: fc.constantFrom(true, false, undefined),
+    careHoursPerWeek: answer(168),
+    cashIsaSubscriptions: answer(20_000),
+    selfEmploymentReceipts: answer(10_000_000),
+    selfEmploymentExpenses: answer(10_000_000),
+  }),
+  spending: fc.record({ busFares: answer(100_000), higherStakeMachineLosses: answer(100_000) }),
+});
+
 export const adultArb = (ages = age(0, 110)): fc.Arbitrary<UKAdultDraft> =>
   fc.record({
     age: ages,
