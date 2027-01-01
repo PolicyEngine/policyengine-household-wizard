@@ -1,3 +1,10 @@
+## [0.7.0] - 2027-01-01
+
+### Added
+
+- UK household drafts can now validate, share and send a council, unpaid care and weekly hours, bus fares, cash ISA payments, higher-stake machine losses, and self-employment receipts and expenses.
+
+
 ## [0.6.1] - 2026-12-30
 
 ### Fixed
